@@ -7,6 +7,7 @@
 #include "Systems/Maria/Interaction System/Interactable.h"
 #include "VendorData.h"
 #include "VendorInteractables.h"
+#include "Systems/Dimitris/CurrencySubsystem.h"
 #include "Vendor.generated.h"
 
 class USphereComponent;
@@ -146,6 +147,7 @@ private:
 #pragma endregion
 
 #pragma region Private Methods
+	
 	void SpawnAtSocket(UVendorSocketComponent* Socket);
 	/** Rolls every slot, or only the rerollable ones. */
 	void Restock(bool bRerollOnly);

@@ -88,7 +88,7 @@ public:
 
 	/** What the buyer pays, one entry per currency. Empty = free. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cost")
-	TArray<FVendorPrice> Prices;
+	TArray<FVendorPrice> Price;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Execution")
 	TArray<TObjectPtr<UVendorGrant>> Grants;

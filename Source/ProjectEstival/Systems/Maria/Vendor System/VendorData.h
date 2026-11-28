@@ -2,8 +2,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Systems/Dimitris/CurrencyTypes.h"
 #include "Engine/DataAsset.h"
+#include "Systems/Dimitris/CurrencyTypes.h"
 #include "VendorData.generated.h"
 
 class UStaticMesh;
@@ -55,10 +55,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Info")
 	FLinearColor Color = FLinearColor::White;
 
-	/** Chance of this tier relative to the other tiers on offer. Inside the tier items are picked by their own catalog weight,
+	/** 0 to 1, relative to the other tiers on offer (they don't need to add up to 1). Inside the tier items are picked by their own catalog weight,
 	 * so adding items to a tier never changes how often the tier turns up.
 	 * */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0", ClampMax = "1"))
 	float SpawnWeight = 1.f;
 };
 
@@ -88,7 +88,7 @@ public:
 
 	/** What the buyer pays, one entry per currency. Empty = free. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cost")
-	TArray<FVendorPrice> Price;
+	TArray<FVendorPrice> Prices;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Execution")
 	TArray<TObjectPtr<UVendorGrant>> Grants;
@@ -102,8 +102,8 @@ struct FVendorCatalogEntry
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vendor")
 	TObjectPtr<UVendorItemDefinition> Item;
 
-	/** Relative chance of being offered. 0 = never. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vendor", meta = (ClampMin = "0"))
+	/** 0 to 1. 0 = never. Within a tier, relative to that tier's other items. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vendor", meta = (ClampMin = "0", ClampMax = "1"))
 	float Weight = 1.f;
 };
 

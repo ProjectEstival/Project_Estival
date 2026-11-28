@@ -59,7 +59,10 @@ AVendor::AVendor()
 	SetRootComponent(Trigger);
 }
 
-bool AVendor::CanInteract_Implementation(AActor* Interactor) const { return CanServe(Interactor); }
+bool AVendor::CanInteract_Implementation(AActor* Interactor) const
+{
+	return CanServe(Interactor);
+}
 
 bool AVendor::TryInteract_Implementation(AActor* Interactor)
 {
@@ -194,12 +197,18 @@ EVendorTransactionResult AVendor::ProcessPurchase(AVendorItem* Item, AActor* Buy
 	UVendorItemDefinition* Definition = Slot ? Item->GetDefinition() : nullptr;
 	if (!Definition || !Buyer) return EVendorTransactionResult::Unavailable;
 
-	for (const UVendorGrant* Reward : Definition->Grants) { if (Reward && !Reward->CanGrant(Buyer)) return EVendorTransactionResult::NotGrantable; }
+	for (const UVendorGrant* Reward : Definition->Grants)
+	{
+		if (Reward && !Reward->CanGrant(Buyer)) return EVendorTransactionResult::NotGrantable;
+	}
 
-	const EVendorTransactionResult Payment = TryCharge(Buyer, Definition->GetPrices());
+	const EVendorTransactionResult Payment = TryCharge(Buyer, Definition->Price);
 	if (Payment != EVendorTransactionResult::Success) return Payment;
 
-	for (const UVendorGrant* Reward : Definition->Grants) { if (Reward) Reward->Grant(Buyer); }
+	for (const UVendorGrant* Reward : Definition->Grants)
+	{
+		if (Reward) Reward->Grant(Buyer);
+	}
 
 	if (bRefillOnPurchase) RefillSlot(*Slot);
 	return EVendorTransactionResult::Success;

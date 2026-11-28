@@ -1,5 +1,4 @@
 ﻿// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -42,7 +41,7 @@ public:
 	virtual void Grant_Implementation(AActor* Buyer) const {}
 };
 
-/** A rarity bracket (Common, Rare, Epic, Legendary...). Its items share its spawn chance and, unless they set their own, its price. */
+/** A rarity bracket (Common, Rare, Epic, Legendary...). Its items share its spawn chance. */
 UCLASS(BlueprintType)
 class PROJECTESTIVAL_API UVendorTier : public UDataAsset
 {
@@ -61,10 +60,6 @@ public:
 	 * */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0"))
 	float SpawnWeight = 1.f;
-
-	/** Price of every item in this tier that doesn't set its own. One entry per currency. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cost")
-	TArray<FVendorPrice> Prices;
 };
 
 /** Something a vendor can sell. Run vendors and permanent vendors use the same asset, they only differ in the currencies and grants inside. */
@@ -87,17 +82,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	TObjectPtr<UStaticMesh> DisplayMesh;
 
-	/** Rarity. Sets the spawn chance and, unless Prices is filled, the price. Leave empty for items with no rarity, like the permanent vendor's. */
+	/** Rarity. Sets the spawn chance only, the price is the item's own. Leave empty for items with no rarity, like the permanent vendor's. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cost")
 	TObjectPtr<UVendorTier> Tier;
 
-	/** Overrides the tier's price when not empty. One entry per currency. Empty with no tier = free. */
+	/** What the buyer pays, one entry per currency. Empty = free. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cost")
-	TArray<FVendorPrice> Prices;
-
-	/** What the buyer pays: the item's own prices, else its tier's. */
-	UFUNCTION(BlueprintPure, Category = "Cost")
-	TArray<FVendorPrice> GetPrices() const { return Prices.IsEmpty() && Tier ? Tier->Prices : Prices; }
+	TArray<FVendorPrice> Price;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Execution")
 	TArray<TObjectPtr<UVendorGrant>> Grants;

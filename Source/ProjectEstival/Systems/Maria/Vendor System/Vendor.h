@@ -7,7 +7,6 @@
 #include "Systems/Maria/Interaction System/Interactable.h"
 #include "VendorData.h"
 #include "VendorInteractables.h"
-#include "Systems/Dimitris/CurrencySubsystem.h"
 #include "Vendor.generated.h"
 
 class USphereComponent;

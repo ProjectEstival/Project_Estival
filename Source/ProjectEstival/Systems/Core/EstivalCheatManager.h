@@ -25,7 +25,9 @@ class PROJECTESTIVAL_API UEstivalCheatManager : public UCheatManager
 
 		UCurrencySubsystem* Subsystem = PC->GetGameInstance()->GetSubsystem<UCurrencySubsystem>();
 		Subsystem->AddCurrency(LocalPlayer, ECurrencyStorage::Run, Amount);
-
-		EstivalLogWrapper::Warning(ECat::Gameplay, FString::Printf(TEXT("Currency Amount = %d"),Subsystem->GetCurrency(LocalPlayer, ECurrencyStorage::Run)), 10.f);
+		
+		//UE_LOG(LogTemp, Warning, TEXT("Currency Amount = %d"), Subsystem->GetCurrency(LocalPlayer, ECurrencyStorage::Run)); ← Previous log
+		//ELog::Gameplay.Log(TEXT("Currency Amount = %d"), Subsystem->GetCurrency(LocalPlayer, ECurrencyStorage::Run));
+		ELog::Gameplay.Warn("Currency Amount = %d", Subsystem->GetCurrency(LocalPlayer, ECurrencyStorage::Run));
 	}
 };

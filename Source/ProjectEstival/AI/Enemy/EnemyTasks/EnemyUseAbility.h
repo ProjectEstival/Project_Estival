@@ -8,7 +8,7 @@ class AEnemyBaseCharacter;
 class UAnimMontage;
 
 USTRUCT()
-struct FEyeballAttackTaskInstanceData
+struct FEnemyUseAbilityTaskInstanceData
 {
 	GENERATED_BODY()
 	
@@ -25,7 +25,7 @@ struct FEnemyUseAbility : public FStateTreeTaskCommonBase
 {
 	GENERATED_BODY()
 	
-	using FInstanceDataType = FEyeballAttackTaskInstanceData;
+	using FInstanceDataType = FEnemyUseAbilityTaskInstanceData;
 	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
 	
 public:

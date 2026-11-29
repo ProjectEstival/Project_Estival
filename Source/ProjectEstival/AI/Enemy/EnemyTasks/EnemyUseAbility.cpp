@@ -5,7 +5,7 @@
 
 EStateTreeRunStatus FEnemyUseAbility::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
 {
-	FEyeballAttackTaskInstanceData& InstanceData = Context.GetInstanceData<FEyeballAttackTaskInstanceData>(*this);
+	FEnemyUseAbilityTaskInstanceData& InstanceData = Context.GetInstanceData<FEnemyUseAbilityTaskInstanceData>(*this);
 	if (!IsValid(InstanceData.Enemy))
 	{
 		return EStateTreeRunStatus::Failed;

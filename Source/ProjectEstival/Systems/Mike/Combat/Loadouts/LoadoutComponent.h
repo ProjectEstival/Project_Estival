@@ -142,7 +142,7 @@ private:
 	friend class UAbilityActivation;
 	friend class UAbilityTask;
 
-	FAbilityContext MakeContext(UAbilityDefinition* Ability, UAbilityActivation* Activation = nullptr);
+	FAbilityContext MakeContext(FGameplayTag Slot, UAbilityDefinition* Ability, UAbilityActivation* Activation = nullptr);
 	UStatisticsComponent* GetStats();
 	float GetAttackSpeed();
 	bool TryCommit(FGameplayTag Slot, const UAbilityDefinition* Ability, bool bFromFollowUp);

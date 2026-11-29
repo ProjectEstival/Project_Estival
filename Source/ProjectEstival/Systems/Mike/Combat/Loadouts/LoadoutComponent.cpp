@@ -188,7 +188,7 @@ FString ULoadoutComponent::GetBlockReason(const FGameplayTag Slot)
 	if (IsOnCooldown(Slot)) return TEXT("on cooldown");
 	if (Active && !Ability->bCanInterrupt) return TEXT("another ability is active");
 
-	const FAbilityContext Context = MakeContext(Ability);
+	const FAbilityContext Context = MakeContext(Slot, Ability);
 
 	for (const TObjectPtr<UAbilityPredicate>& Predicate : Ability->Predicates)
 	{
@@ -469,7 +469,7 @@ UAimComponent* ULoadoutComponent::GetAim()
 	return AimComponent.Get();
 }
 
-FAbilityContext ULoadoutComponent::MakeContext(UAbilityDefinition* Ability, UAbilityActivation* Activation)
+FAbilityContext ULoadoutComponent::MakeContext(const FGameplayTag Slot, UAbilityDefinition* Ability, UAbilityActivation* Activation)
 {
 	AActor* Owner = GetOwner();
 
@@ -483,5 +483,6 @@ FAbilityContext ULoadoutComponent::MakeContext(UAbilityDefinition* Ability, UAbi
 	Context.Activation = Activation;
 	Context.Origin = Owner->GetActorLocation();
 	Context.Direction = GetAim()->GetAimDirection();
+	Context.Level = GetAbilityLevel(Slot);
 	return Context;
 }

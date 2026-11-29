@@ -13,7 +13,17 @@ EStateTreeRunStatus FEnemyLungeTask::EnterState(FStateTreeExecutionContext& Cont
 	
 	if (InstanceData.Player)
 	{
-		InstanceData.TargetLocation = InstanceData.Player->GetActorLocation();
+		FVector Dir = InstanceData.Player->GetActorLocation() - InstanceData.StartingLocation;
+		Dir.Z = 0.0f;
+		
+		const float Dist = Dir.Size();
+		
+		if (Dist <= KINDA_SMALL_NUMBER) return EStateTreeRunStatus::Failed;
+		
+		const FVector DirNorm = Dir / Dist;
+		InstanceData.Enemy->SetActorRotation(DirNorm.Rotation());
+		
+		InstanceData.TargetLocation = InstanceData.Player->GetActorLocation() - (DirNorm * InstanceData.LungeOffset);;
 	}
 	else
 	{
@@ -29,15 +39,15 @@ EStateTreeRunStatus FEnemyLungeTask::Tick(FStateTreeExecutionContext& Context, c
 	
 	if (!InstanceData.Enemy) return EStateTreeRunStatus::Failed;
 	
-	InstanceData.ElapsedTime += DeltaTime;
-	
 	if (InstanceData.DashDuration <= KINDA_SMALL_NUMBER) return EStateTreeRunStatus::Failed;
+	
+	InstanceData.ElapsedTime += DeltaTime;
 	
 	float Alpha = FMath::Clamp(InstanceData.ElapsedTime / InstanceData.DashDuration, 0.0f, 1.0f);
 	
 	FVector NewLocation = FMath::Lerp(InstanceData.StartingLocation, InstanceData.TargetLocation, Alpha);
+	NewLocation.Z = InstanceData.Enemy->GetActorLocation().Z;
 	
-	FHitResult HitResult;
 	InstanceData.Enemy->SetActorLocation(NewLocation, false);
 	
 	if (Alpha >= 1.0f)

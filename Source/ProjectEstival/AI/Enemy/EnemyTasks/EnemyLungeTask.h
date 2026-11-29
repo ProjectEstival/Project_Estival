@@ -23,6 +23,9 @@ struct FEnemyLungeTaskInstanceData
 	FGameplayTag AbilityTag;
 	
 	UPROPERTY(EditAnywhere, Category = "Parameter")
+	float LungeOffset = 100.f;
+	
+	UPROPERTY(EditAnywhere, Category = "Parameter")
 	float DashDuration = 0.7f;
 	
 	UPROPERTY()

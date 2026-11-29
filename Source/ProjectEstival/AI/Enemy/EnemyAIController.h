@@ -44,7 +44,7 @@ public:
 	FGameplayTag ChangeToDefence;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AI Team")
-	FGenericTeamId TeamID;
+	FGenericTeamId TeamID = 1;
 	
 protected:
 	

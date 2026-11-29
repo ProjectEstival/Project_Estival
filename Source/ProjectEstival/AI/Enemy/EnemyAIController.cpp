@@ -114,7 +114,7 @@ void AEnemyAIController::DistCheck()
 
 void AEnemyAIController::SetGenericTeamId(const FGenericTeamId& NewTeamID)
 {
-	
+	TeamID = NewTeamID;
 }
 
 FGenericTeamId AEnemyAIController::GetGenericTeamId() const

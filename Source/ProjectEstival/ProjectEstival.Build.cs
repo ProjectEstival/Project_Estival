@@ -7,12 +7,23 @@ public class ProjectEstival : ModuleRules
 	public ProjectEstival(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		
+		AddEngineThirdPartyPrivateStaticDependencies(Target, new string[]
+		{
+			"libcurl",
+			"nghttp2",
+			"OpenSSL",
+			"zlib"
+		});
 
 		PublicDependencyModuleNames.AddRange(new string[] {
 			//Core default
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"HTTP",
+			"Json",
+			
 
 			//Other
 			"InputCore",
@@ -24,7 +35,7 @@ public class ProjectEstival : ModuleRules
 			"GameplayStateTreeModule",
 			"Niagara",
 			"UMG",
-			"Slate"
+			"DeveloperSettings"
 		});
 
 		// AssetTools depends on UnrealEd, which only exists for Editor targets -
@@ -37,7 +48,7 @@ public class ProjectEstival : ModuleRules
 			PrivateDependencyModuleNames.Add("UnrealEd");
 		}
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "FMODStudio" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"ProjectEstival",
@@ -52,7 +63,7 @@ public class ProjectEstival : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] { "OnlineSubsystem", "OnlineSubsystemUtils", "ApplicationCore" });
 
 		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");

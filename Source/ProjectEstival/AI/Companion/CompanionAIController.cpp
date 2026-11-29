@@ -19,6 +19,8 @@ Super(ObjectInitializer.SetDefaultSubobjectClass<UCrowdFollowingComponent>(TEXT(
 	
 	bStartAILogicOnPossess = true;
 	bAttachToPawn = true;
+
+	AAIController::SetGenericTeamId(FGenericTeamId(0));
 	
 	Perception = CreateDefaultSubobject<UAIPerceptionComponent>(TEXT("Perception"));
 	

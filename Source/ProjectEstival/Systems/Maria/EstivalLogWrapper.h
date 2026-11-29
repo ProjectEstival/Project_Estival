@@ -12,21 +12,15 @@ struct FEstivalLogMessage
 #pragma region Public Methods
 	FEstivalLogMessage(const ANSICHAR* InText,
 		const ANSICHAR* InFile = __builtin_FILE(), const int32 InLine = __builtin_LINE())
-		: Text(UTF8_TO_TCHAR(InText)), File(InFile), Line(InLine)
-	{
-	}
+		: Text(UTF8_TO_TCHAR(InText)), File(InFile), Line(InLine) {}
 
 	FEstivalLogMessage(const TCHAR* InText,
 		const ANSICHAR* InFile = __builtin_FILE(), const int32 InLine = __builtin_LINE())
-		: Text(InText), File(InFile), Line(InLine)
-	{
-	}
+		: Text(InText), File(InFile), Line(InLine) {}
 
 	FEstivalLogMessage(const FString& InText,
 		const ANSICHAR* InFile = __builtin_FILE(), const int32 InLine = __builtin_LINE())
-		: Text(InText), File(InFile), Line(InLine)
-	{
-	}
+		: Text(InText), File(InFile), Line(InLine) {}
 #pragma endregion
 };
 

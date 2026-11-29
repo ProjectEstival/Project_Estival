@@ -81,6 +81,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Loadout|Upgrades")
 	void RefreshLevels();
 
+	/** The upgrade levels this loadout plays, keyed by ability id. Abilities not in here play their starting level. */
+	UFUNCTION(BlueprintCallable, Category = "Loadout|Upgrades")
+	void SetUpgradeLevels(const TMap<FName, int32>& Levels);
+
 	UFUNCTION(BlueprintPure, Category = "Loadout|Cooldowns", meta = (Categories = "Ability."))
 	bool IsOnCooldown(FGameplayTag Slot) const;
 
@@ -194,6 +198,9 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Loadout|Debug")
 	TMap<FGameplayTag, FAbilitySlot> Slots;
+
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Loadout|Debug")
+	TMap<FName, int32> UpgradeLevels;
 
 	TSet<FGameplayTag> HeldSlots;
 };

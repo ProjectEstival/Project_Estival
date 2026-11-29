@@ -2,6 +2,10 @@
 #include "EnhancedInputSubsystems.h"
 #include "InputMappingContext.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameInstance.h"
+#include "Systems/Core/Characters/CharacterBase.h"
+#include "Systems/Mike/Combat/Loadouts/LoadoutComponent.h"
+#include "Systems/Mike/Upgrades/UpgradeSubsystem.h"
 
 void AControllerBase::SetupInputComponent() {
 	
@@ -17,4 +21,52 @@ void AControllerBase::SetupInputComponent() {
 			}
 		}
 	}
+}
+
+void AControllerBase::BeginPlay() 
+{
+	Super::BeginPlay();
+	
+	if (UUpgradeSubsystem* Upgrades = UGameInstance::GetSubsystem<UUpgradeSubsystem>(GetGameInstance())) 
+		Upgrades->OnUpgradeLevelChanged.AddDynamic(this, &AControllerBase::HandleUpgradeLevelChanged);
+}
+
+void AControllerBase::EndPlay(const EEndPlayReason::Type EndPlayReason) 
+{
+	if (UUpgradeSubsystem* Upgrades = UGameInstance::GetSubsystem<UUpgradeSubsystem>(GetGameInstance())) 
+		Upgrades->OnUpgradeLevelChanged.RemoveDynamic(this, &AControllerBase::HandleUpgradeLevelChanged);
+	
+	Super::EndPlay(EndPlayReason);
+}
+
+void AControllerBase::OnPossess(APawn* InPawn) 
+{
+	Super::OnPossess(InPawn);
+	PushUpgradeLevels();
+}
+
+void AControllerBase::OnUnPossess()
+{
+	const AEstivalBaseCharacter* Hero = Cast<AEstivalBaseCharacter>(GetPawn());
+	if (ULoadoutComponent* LoadoutComponent = Hero? Hero->GetLoadout() : nullptr)
+		LoadoutComponent->SetUpgradeLevels(TMap<FName, int32>()); // hapoosh
+
+	Super::OnUnPossess();
+}
+
+void AControllerBase::HandleUpgradeLevelChanged(ULocalPlayer* ChangedPlayer, FName UpgradeId, int32 NewLevel) 
+{
+	if (ChangedPlayer && ChangedPlayer == GetLocalPlayer()) PushUpgradeLevels();
+}
+
+void AControllerBase::PushUpgradeLevels() const 
+{
+	const AEstivalBaseCharacter* Hero = Cast<AEstivalBaseCharacter>(GetPawn());
+	ULoadoutComponent* LoadoutComponent = Hero ? Hero->GetLoadout() : nullptr;
+	const UUpgradeSubsystem* Upgrades = UGameInstance::GetSubsystem<UUpgradeSubsystem>(GetGameInstance());
+	if (!LoadoutComponent || !Upgrades) return;
+	
+	const ULoadout* Loadout = LoadoutComponent->GetLoadout();
+	if (!Loadout) Loadout = LoadoutComponent->DefaultLoadout.Get();
+	LoadoutComponent->SetUpgradeLevels(Upgrades->GetAllAbilityLevels(GetLocalPlayer(), Loadout));
 }

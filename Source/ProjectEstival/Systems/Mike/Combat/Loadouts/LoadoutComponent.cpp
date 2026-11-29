@@ -98,6 +98,12 @@ void ULoadoutComponent::RefreshLevels()
 	}
 }
 
+void ULoadoutComponent::SetUpgradeLevels(const TMap<FName, int32>& Levels)
+{
+	UpgradeLevels = Levels;
+	RefreshLevels();
+}
+
 UAbilityDefinition* ULoadoutComponent::GetAbility(const FGameplayTag Slot) const
 {
 	const FAbilitySlot* SlotData = Slots.Find(Slot);
@@ -393,7 +399,10 @@ void ULoadoutComponent::StartFollowUpWindow(const FGameplayTag Slot, const float
 
 int32 ULoadoutComponent::ResolveLevel(const UAbilityDefinition* Base) const
 {
-	return Base ? Base->GetStartingLevel() : 0;
+	if (!Base) return 0;
+
+	const int32* Level = UpgradeLevels.Find(Base->GetUpgradeId());
+	return Level ? Base->ClampLevel(*Level) : Base->GetStartingLevel();
 }
 
 void ULoadoutComponent::ApplyLevel(const FGameplayTag Slot, const int32 Level)

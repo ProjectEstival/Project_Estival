@@ -69,6 +69,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Loadout|Slots", meta = (Categories = "Ability."))
 	bool HasFollowUp(FGameplayTag Slot) const;
 
+	/** 0 = locked or no slot. */
+	UFUNCTION(BlueprintPure, Category = "Loadout|Upgrades", meta = (Categories = "Ability."))
+	int32 GetAbilityLevel(FGameplayTag Slot) const;
+
+	/** The ability the slot was given, before upgrade levels. Progress is saved against this one. */
+	UFUNCTION(BlueprintPure, Category = "Loadout|Upgrades", meta = (Categories = "Ability."))
+	UAbilityDefinition* GetBaseAbility(FGameplayTag Slot) const;
+
+	/** Looks up every slot's level again and swaps in that level's ability. Cooldowns are kept. */
+	UFUNCTION(BlueprintCallable, Category = "Loadout|Upgrades")
+	void RefreshLevels();
+
 	UFUNCTION(BlueprintPure, Category = "Loadout|Cooldowns", meta = (Categories = "Ability."))
 	bool IsOnCooldown(FGameplayTag Slot) const;
 
@@ -148,6 +160,11 @@ private:
 	void ClearFollowUp(FGameplayTag Slot, bool bBroadcast);
 	void StartFollowUpWindow(FGameplayTag Slot, float Window);
 	void RepeatIfHeld(FGameplayTag Slot);
+
+	int32 ResolveLevel(const UAbilityDefinition* Base) const;
+
+	/** Swaps the slot to Level's ability. Keeps the cooldown, drops a pending follow-up. */
+	void ApplyLevel(FGameplayTag Slot, int32 Level);
 
 	UResourceComponent* GetResources();
 	bool CanAffordCosts(const UAbilityDefinition* Ability);

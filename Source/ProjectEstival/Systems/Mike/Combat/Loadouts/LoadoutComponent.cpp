@@ -64,11 +64,38 @@ void ULoadoutComponent::EquipAbility(const FGameplayTag Slot, UAbilityDefinition
 	ClearFollowUp(Slot, false);
 	FAbilitySlot& SlotData = Slots.FindOrAdd(Slot);
 
-	SlotData.Ability = Ability;
+	SlotData.Base = Ability;
 	SlotData.CooldownStart = 0.f;
 	SlotData.CooldownEnd = 0.f;
 
-	OnSlotChanged.Broadcast(Slot, Ability);
+	ApplyLevel(Slot, ResolveLevel(Ability));
+}
+
+int32 ULoadoutComponent::GetAbilityLevel(const FGameplayTag Slot) const
+{
+	const FAbilitySlot* SlotData = Slots.Find(Slot);
+	return SlotData ? SlotData->Level : 0;
+}
+
+UAbilityDefinition* ULoadoutComponent::GetBaseAbility(const FGameplayTag Slot) const
+{
+	const FAbilitySlot* SlotData = Slots.Find(Slot);
+	return SlotData ? SlotData->Base.Get() : nullptr;
+}
+
+void ULoadoutComponent::RefreshLevels()
+{
+	TArray<FGameplayTag> SlotTags;
+	Slots.GetKeys(SlotTags);
+
+	for (const FGameplayTag& Slot : SlotTags)
+	{
+		const FAbilitySlot* SlotData = Slots.Find(Slot);
+		if (!SlotData || !SlotData->Base) continue;
+
+		const int32 Level = ResolveLevel(SlotData->Base);
+		if (Level != SlotData->Level) ApplyLevel(Slot, Level);
+	}
 }
 
 UAbilityDefinition* ULoadoutComponent::GetAbility(const FGameplayTag Slot) const
@@ -362,6 +389,23 @@ void ULoadoutComponent::StartFollowUpWindow(const FGameplayTag Slot, const float
 		FTimerDelegate::CreateUObject(this, &ULoadoutComponent::ClearFollowUp, Slot, true),
 		Window,
 		false);
+}
+
+int32 ULoadoutComponent::ResolveLevel(const UAbilityDefinition* Base) const
+{
+	return Base ? Base->GetStartingLevel() : 0;
+}
+
+void ULoadoutComponent::ApplyLevel(const FGameplayTag Slot, const int32 Level)
+{
+	FAbilitySlot* SlotData = Slots.Find(Slot);
+	if (!SlotData) return;
+
+	ClearFollowUp(Slot, false);
+	SlotData->Level = Level;
+	SlotData->Ability = SlotData->Base ? SlotData->Base->GetAbilityAtLevel(Level) : nullptr;
+
+	OnSlotChanged.Broadcast(Slot, SlotData->Ability);
 }
 
 bool ULoadoutComponent::CanAffordCosts(const UAbilityDefinition* Ability)

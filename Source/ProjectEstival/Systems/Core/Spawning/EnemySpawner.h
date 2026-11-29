@@ -41,6 +41,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawning|Pooling")
 	bool bPrewarmOnBeginPlay = true;
 	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spawning")
+	bool bSpawnOnBeginPlay = true;
+	
 	UFUNCTION(BlueprintCallable, Category = "Spawning")
 	void SpawnEnemies();
 	

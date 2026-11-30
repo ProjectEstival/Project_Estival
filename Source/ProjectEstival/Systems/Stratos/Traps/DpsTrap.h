@@ -42,19 +42,19 @@ protected:
 	UStaticMeshComponent* VisualMesh;
 	
 	//Trap Settings
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ClampMin = "0.01"))
 	float TelegraphDelay = 0.5f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ClampMin = "0.01"))
 	float Active = 5.0f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ClampMin = "0.01"))
 	float Cooldown = 3.5f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ClampMin = "0.01"))
 	float DpsRate = 0.5f;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ClampMin = "0.0"))
 	float DamagePerRate = 10.0f;
 	
 	
@@ -85,3 +85,4 @@ public:
 	virtual void Tick(float DeltaTime) override;
 
 };
+        

@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Engine/World.h"
 
 
 
@@ -56,7 +57,7 @@ void ADpsTrap::OnOverlapBegin(UPrimitiveComponent* OverlappedComp, AActor* Other
 
 void ADpsTrap::OnOverlapEnd(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
 {
-	if (OtherActor)
+	if (OtherActor && (!TriggerArea || !TriggerArea->IsOverlappingActor(OtherActor)))
 	{
 		ActorsInArea.Remove(OtherActor);
 	}
@@ -66,40 +67,63 @@ void ADpsTrap::OnOverlapEnd(UPrimitiveComponent* OverlappedComp, AActor* OtherAc
 void ADpsTrap::SetState(ETrapState NewState)
 {
     CurrentState = NewState;
+	
+	
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	
+	FTimerManager& TimerManager = World->GetTimerManager();
 
     switch (CurrentState)
     {
-        case ETrapState::Telegraph:
-            UE_LOG(LogTemp, Warning, TEXT("Trap: Telegraph (%f sec)"), TelegraphDelay);
-            GetWorld()->GetTimerManager().SetTimer(StateTimerHandle, this, &ADpsTrap::ActivateTrap, TelegraphDelay, false);
-            break;
+    case ETrapState::Telegraph:
+    	{
+    		const float SafeTelegraphDelay = FMath::Max(TelegraphDelay, 0.01f);
+    		UE_LOG(LogTemp, Warning, TEXT("Trap: Telegraph (%f sec)"), SafeTelegraphDelay);
+    		TimerManager.SetTimer(StateTimerHandle, this, &ADpsTrap::ActivateTrap, SafeTelegraphDelay, false);
+    		break;
+    	}
 
-        case ETrapState::Active:
-            UE_LOG(LogTemp, Warning, TEXT("Trap: ACTIVE! Poison Cloud On."));
-            VisualMesh->SetVisibility(true);
-            
-            GetWorld()->GetTimerManager().SetTimer(DpsTimerHandle, this, &ADpsTrap::ApplyDpsTick, DpsRate, true);
-            
-            GetWorld()->GetTimerManager().SetTimer(StateTimerHandle, this, &ADpsTrap::EndTrapActive, Active, false);
-            break;
+    case ETrapState::Active:
+    	{
+    		const float SafeDpsRate = FMath::Max(DpsRate, 0.01f);
+    		const float SafeActiveDuration = FMath::Max(Active, 0.01f);
 
-        case ETrapState::Cooldown:
-            UE_LOG(LogTemp, Warning, TEXT("Trap: Cooldown."));
-            VisualMesh->SetVisibility(false);
-            GetWorld()->GetTimerManager().ClearTimer(DpsTimerHandle);
-            
-            GetWorld()->GetTimerManager().SetTimer(StateTimerHandle, this, &ADpsTrap::ResetToIdle, Cooldown, false);
-            break;
+    		UE_LOG(LogTemp, Warning, TEXT("Trap: ACTIVE! Poison Cloud On."));
+    		VisualMesh->SetVisibility(true);
+			
+    		TimerManager.SetTimer(DpsTimerHandle, this, &ADpsTrap::ApplyDpsTick, SafeDpsRate, true);
+    		TimerManager.SetTimer(StateTimerHandle, this, &ADpsTrap::EndTrapActive, SafeActiveDuration, false);
+    		break;
+    	}
 
-        case ETrapState::Idle:
-            UE_LOG(LogTemp, Warning, TEXT("Trap: Idle."));
-            
-            if (ActorsInArea.Num() > 0)
-            {
-                SetState(ETrapState::Telegraph);
-            }
-            break;
+    case ETrapState::Cooldown:
+    	{
+    		const float SafeCooldown = FMath::Max(Cooldown, 0.01f);
+    		UE_LOG(LogTemp, Warning, TEXT("Trap: Cooldown."));
+    		VisualMesh->SetVisibility(false);
+    		TimerManager.ClearTimer(DpsTimerHandle);
+			
+    		TimerManager.SetTimer(StateTimerHandle, this, &ADpsTrap::ResetToIdle, SafeCooldown, false);
+    		break;
+    	}
+
+    case ETrapState::Idle:
+    	{
+    		UE_LOG(LogTemp, Warning, TEXT("Trap: Idle."));
+			
+    		if (ActorsInArea.Num() > 0)
+    		{
+    			SetState(ETrapState::Telegraph);
+    		}
+    		break;
+    	}
+     
     }
+    
 }
 
 void ADpsTrap::ActivateTrap() { SetState(ETrapState::Active); }
@@ -108,7 +132,8 @@ void ADpsTrap::ResetToIdle() { SetState(ETrapState::Idle); }
 
 void ADpsTrap::ApplyDpsTick()
 {
-    for (AActor* ActorInZone : ActorsInArea)
+	const TArray<AActor*> ActorSnapshot = ActorsInArea;
+    for (AActor* ActorInZone : ActorSnapshot)
     {
         if (IsValid(ActorInZone))
         {

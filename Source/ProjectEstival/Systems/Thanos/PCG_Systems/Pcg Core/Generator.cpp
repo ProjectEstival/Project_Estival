@@ -49,7 +49,7 @@ bool AGenerator::TryGenerate(int32 Floor){
 	//Board
 	const FGrid Grid(Profile->GridSize, Profile->CellSize);
 	
-	Random.Initialize(bUseFixedSeed ? FixedSeed : FMath::Rand());
+	Random.Initialize(bUseFixedSeed ? FixedSeed + Floor: FMath::Rand());
 
 	//Solve until playable
 	FWave Wave;
@@ -141,6 +141,7 @@ TSubclassOf<AActor> AGenerator::PickVariant(const FRoomModule& Module) {
 	return Module.ActorVariants[Random::PickWeightedIndex(Weights, Random)].ActorClass;
 }
 
+#pragma region IMPLEMENTATIONS
 void AGenerator::BuildFloor_Implementation(int32 Floor) {
 	const bool bGenerated = TryGenerate(Floor);
 	if (!bGenerated) {
@@ -155,6 +156,11 @@ void AGenerator::BuildFloor_Implementation(int32 Floor) {
 		GameMode->FloorReady(PartyStart, Boss);
 	}
 }
+
+UFMODEvent* AGenerator::GetFloorMusic_Implementation() const {
+	return Profile? Profile->Music.Get(): nullptr;
+}
+#pragma endregion IMPLEMENTATIONS
 
 void AGenerator::Clear() {
 	for (AActor* Room : SpawnedRooms) {

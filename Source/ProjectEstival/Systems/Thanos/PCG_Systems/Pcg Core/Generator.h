@@ -6,6 +6,7 @@
 #include "Generator.generated.h"
 
 class UProfile;
+class UFMODEvent;
 class FWave;
 class FGrid;
 struct FRoomModule;
@@ -19,8 +20,11 @@ class PROJECTESTIVAL_API AGenerator : public AActor, public ILevelManager
 public:
 	AGenerator();
 
+#pragma region IMPLEMENTATIONS
 	//Exposing to GM
 	virtual void BuildFloor_Implementation(int32 Floor) override;
+	virtual UFMODEvent* GetFloorMusic_Implementation() const override;
+#pragma endregion IMPLEMENTATIONS
 
 	//The dataAsset that holds all the pcg customizable data
 	UPROPERTY(EditAnywhere, Category = "PCG")

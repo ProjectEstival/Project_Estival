@@ -101,13 +101,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Upgrades")
 	int32 ClampLevel(const int32 Level) const { return FMath::Clamp(Level, GetStartingLevel(), GetMaxLevel()); }
 
-	/** What Level plays, after clamping. Null when locked. */
+	/** What Level plays, after clamping. Null when locked. An empty level plays the closest filled level below it. */
 	UFUNCTION(BlueprintPure, Category = "Upgrades")
 	UAbilityDefinition* GetAbilityAtLevel(const int32 Level)
 	{
 		const int32 Clamped = ClampLevel(Level);
 		if (Clamped <= 0) return nullptr;
-		return Clamped == 1 ? this : UpgradeLevels[Clamped - 2].Get();
+
+		for (int32 Index = Clamped - 2; Index >= 0; --Index)
+		{
+			if (UpgradeLevels[Index]) return UpgradeLevels[Index];
+		}
+		return this;
 	}
 
 	/** Saved progress is stored under this. Renaming the asset resets it. */

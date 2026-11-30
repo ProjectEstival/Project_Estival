@@ -87,9 +87,13 @@ FUpgradeLevels UUpgradeSubsystem::GetHeroUpgrades(ULocalPlayer* LocalPlayer, con
 	const UPlayerProfileSaveGame* Save = GetProfile(LocalPlayer);
 	if (!Save) return Levels;
 
-	if (const FUpgradeLevels* HeroLevels = Hero ? Save->Profile.HeroUpgrades.Find(Hero->GetProgressionId()) : nullptr) Levels = *HeroLevels;
+	if (const FUpgradeLevels* HeroLevels = Hero ? Save->Profile.HeroUpgrades.Find(Hero->GetProgressionId()) : nullptr) Levels.Abilities = HeroLevels->Abilities;
 	Levels.Abilities.Append(Save->Profile.SharedUpgrades.Abilities);
-	Levels.Stats.Append(Save->Profile.SharedUpgrades.Stats);
+
+	for (const FName Upgrade : GetStatUpgradeIds())
+	{
+		if (const int32 Rank = GetStatRank(LocalPlayer, Upgrade, Hero)) Levels.Stats.Add(Upgrade, Rank);
+	}
 	return Levels;
 }
 

@@ -279,9 +279,7 @@ bool UProfileSelectionPopup::HandleBack_Implementation(APlayerController* Instig
 		return true;
 	}
 	
-	// The first player's profile is mandatory and its popup must remain open until selection
-	const UPlayerProfileSubsystem* Profiles = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPlayerProfileSubsystem>() : nullptr;
-	return Profiles && Profiles->IsMandatoryProfilePlayer(TargetLocalPlayer);
+	return false;
 }
 void UProfileSelectionPopup::OnBackPopped_Implementation(APlayerController* Instigator)
 {

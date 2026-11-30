@@ -1,6 +1,7 @@
 #include "UpgradeSubsystem.h"
 #include "Systems/Mike/Combat/Abilities/AbilityDefinition.h"
 #include "Systems/Mike/Combat/Loadouts/Loadout.h"
+#include "Systems/Mike/Stats/StatisticsComponent.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "StatUpgradeRow.h"
 #include "UpgradeSettings.h"
@@ -132,6 +133,26 @@ FName UUpgradeSubsystem::GetClassId(const ULoadout* Loadout, const bool bSharedA
 {
 	if (bSharedAcrossHeroes) return SharedProgressionId;
 	return Loadout ? Loadout->GetProgressionId() : NAME_None;
+}
+
+void UUpgradeSubsystem::ApplyStatUpgrades(const TMap<FName, int32>& Levels, UStatisticsComponent* Stats, const UObject* Source)
+{
+	if (!Stats) return;
+	Stats->RemoveAllFromSource(Source);
+
+	for (const auto& Pair : Levels)
+	{
+		const FStatUpgradeRow* Row = FindStatRow(Pair.Key);
+		const int32 Rank = Row ? FMath::Clamp(Pair.Value, 0, Row->GetMaxRank()) : 0;
+		if (Rank <= 0) continue;
+
+		for (const auto& Modifier : Row->ModifiersPerRank)
+		{
+			FStatModifier Total = Modifier.Value;
+			Total.Value *= Rank;
+			Stats->AddModifier(Modifier.Key, Total, Source);
+		}
+	}
 }
 
 const FStatUpgradeRow* UUpgradeSubsystem::FindStatRow(const FName Upgrade)

@@ -5,6 +5,7 @@
 #include "Engine/GameInstance.h"
 #include "Systems/Core/Characters/CharacterBase.h"
 #include "Systems/Mike/Combat/Loadouts/LoadoutComponent.h"
+#include "Systems/Mike/Stats/StatisticsComponent.h"
 #include "Systems/Mike/Upgrades/UpgradeSubsystem.h"
 
 void AControllerBase::SetupInputComponent() {
@@ -42,6 +43,11 @@ void AControllerBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AControllerBase::OnPossess(APawn* InPawn) 
 {
 	Super::OnPossess(InPawn);
+
+	const AEstivalBaseCharacter* Hero = Cast<AEstivalBaseCharacter>(InPawn);
+	if (ULoadoutComponent* LoadoutComponent = Hero ? Hero->GetLoadout() : nullptr)
+		LoadoutComponent->OnLoadoutChanged.AddUniqueDynamic(this, &AControllerBase::HandleLoadoutChanged);
+
 	PushUpgradeLevels();
 }
 
@@ -49,7 +55,13 @@ void AControllerBase::OnUnPossess()
 {
 	const AEstivalBaseCharacter* Hero = Cast<AEstivalBaseCharacter>(GetPawn());
 	if (ULoadoutComponent* LoadoutComponent = Hero? Hero->GetLoadout() : nullptr)
+	{
+		LoadoutComponent->OnLoadoutChanged.RemoveDynamic(this, &AControllerBase::HandleLoadoutChanged);
 		LoadoutComponent->SetUpgradeLevels(TMap<FName, int32>()); // hapoosh
+	}
+
+	if (UStatisticsComponent* Stats = Hero ? Hero->GetStatistics() : nullptr)
+		Stats->RemoveAllFromSource(this);
 
 	Super::OnUnPossess();
 }
@@ -68,5 +80,8 @@ void AControllerBase::PushUpgradeLevels() const
 	
 	const ULoadout* Loadout = LoadoutComponent->GetLoadout();
 	if (!Loadout) Loadout = LoadoutComponent->DefaultLoadout.Get();
-	LoadoutComponent->SetUpgradeLevels(Upgrades->GetAllLevels(GetLocalPlayer(), Loadout));
+
+	const TMap<FName, int32> Levels = Upgrades->GetAllLevels(GetLocalPlayer(), Loadout);
+	LoadoutComponent->SetUpgradeLevels(Levels);
+	UUpgradeSubsystem::ApplyStatUpgrades(Levels, Hero->GetStatistics(), this);
 }

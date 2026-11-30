@@ -10,6 +10,7 @@ class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
 class ULocalPlayer;
+class ULoadout;
 
 UCLASS(Abstract)
 class PROJECTESTIVAL_API AControllerBase : public APlayerController {
@@ -28,10 +29,12 @@ protected:
 	virtual void OnUnPossess() override;
 
 private:
-	/** Gives the possessed hero's loadout this player's upgrade levels. */
+	/** Gives the possessed hero this player's upgrades: ability levels to its loadout, stat upgrades to its stats. */
 	void PushUpgradeLevels() const;
 
 	UFUNCTION()
 	void HandleUpgradeLevelChanged(ULocalPlayer* ChangedPlayer, FName UpgradeId, int32 NewLevel);
+	
+	UFUNCTION()
+	void HandleLoadoutChanged(ULoadout* OldLoadout, ULoadout* NewLoadout) {	PushUpgradeLevels(); }
 };
-

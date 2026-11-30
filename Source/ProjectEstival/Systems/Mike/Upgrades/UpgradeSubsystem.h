@@ -8,6 +8,7 @@
 class ULocalPlayer;
 class ULoadout;
 class UAbilityDefinition;
+class UStatisticsComponent;
 class UPlayerProfileSaveGame;
 struct FPlayerProfileData;
 struct FClassProgressionData;
@@ -74,6 +75,10 @@ public:
 	 * Abilities and stat upgrades together, keyed by id. */
 	UFUNCTION(BlueprintPure, Category = "Upgrades")
 	TMap<FName, int32> GetAllLevels(ULocalPlayer* LocalPlayer, const ULoadout* Loadout) const;
+
+	/** Replaces Source's modifiers on Stats with the stat upgrades in Levels. Each rank applies the row's modifiers once more.
+	 * Ids that aren't stat upgrades (ability levels) are skipped. */
+	static void ApplyStatUpgrades(const TMap<FName, int32>& Levels, UStatisticsComponent* Stats, const UObject* Source);
 
 private:
 	UPlayerProfileSaveGame* GetProfile(ULocalPlayer* LocalPlayer) const;

@@ -81,7 +81,7 @@ void AControllerBase::PushUpgradeLevels() const
 	const ULoadout* Loadout = LoadoutComponent->GetLoadout();
 	if (!Loadout) Loadout = LoadoutComponent->DefaultLoadout.Get();
 
-	const TMap<FName, int32> Levels = Upgrades->GetAllLevels(GetLocalPlayer(), Loadout);
-	LoadoutComponent->SetUpgradeLevels(Levels);
-	UUpgradeSubsystem::ApplyStatUpgrades(Levels, Hero->GetStatistics(), this);
+	const FUpgradeLevels Levels = Upgrades->GetHeroUpgrades(GetLocalPlayer(), Loadout);
+	LoadoutComponent->SetUpgradeLevels(Levels.Abilities);
+	UUpgradeSubsystem::ApplyStatUpgrades(Levels.Stats, Hero->GetStatistics(), this);
 }

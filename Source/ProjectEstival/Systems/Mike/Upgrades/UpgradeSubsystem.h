@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "StatUpgradeRow.h"
+#include "Systems/Core/Profiles/PlayerProfileData.h"
 #include "UpgradeSubsystem.generated.h"
 
 class ULocalPlayer;
@@ -10,9 +11,6 @@ class ULoadout;
 class UAbilityDefinition;
 class UStatisticsComponent;
 class UPlayerProfileSaveGame;
-struct FPlayerProfileData;
-struct FClassProgressionData;
-struct FProfileUpgradeData;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnUpgradeLevelChanged, ULocalPlayer*, LocalPlayer, FName, UpgradeId, int32, NewLevel);
 
@@ -23,10 +21,6 @@ class PROJECTESTIVAL_API UUpgradeSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
-
-	/** Upgrades shared by all heroes are saved under this id. */
-	static const FName SharedProgressionId;
-
 	/** A player's upgrade changed level and was saved. Abilities and stat upgrades both send it. */
 	UPROPERTY(BlueprintAssignable, Category = "Upgrades")
 	FOnUpgradeLevelChanged OnUpgradeLevelChanged;
@@ -71,23 +65,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Upgrades|Stats")
 	bool IncreaseStatRank(ULocalPlayer* LocalPlayer, UPARAM(meta = (GetOptions = "GetStatUpgradeIds")) FName Upgrade, const ULoadout* Hero = nullptr);
 
-	/** Every upgrade level the player has saved for this Loadout's hero, plus the ones shared by all heroes.
-	 * Abilities and stat upgrades together, keyed by id. */
+	/** Every upgrade this Hero has, plus the shared upgrades. */
 	UFUNCTION(BlueprintPure, Category = "Upgrades")
-	TMap<FName, int32> GetAllLevels(ULocalPlayer* LocalPlayer, const ULoadout* Loadout) const;
+	FUpgradeLevels GetHeroUpgrades(ULocalPlayer* LocalPlayer, const ULoadout* Hero) const;
 
-	/** Replaces Source's modifiers on Stats with the stat upgrades in Levels. Each rank applies the row's modifiers once more.
-	 * Ids that aren't stat upgrades (ability levels) are skipped. */
-	static void ApplyStatUpgrades(const TMap<FName, int32>& Levels, UStatisticsComponent* Stats, const UObject* Source);
+	/** Replaces Source's modifiers on Stats with these stat upgrade ranks. Each rank applies the row's modifiers once more. */
+	static void ApplyStatUpgrades(const TMap<FName, int32>& StatRanks, UStatisticsComponent* Stats, const UObject* Source);
 
 private:
+	enum class EUpgradeKind : uint8 { Ability, Stat };
+
 	UPlayerProfileSaveGame* GetProfile(ULocalPlayer* LocalPlayer) const;
-	int32 ReadLevel(ULocalPlayer* LocalPlayer, FName ClassId, FName UpgradeId, int32 Fallback) const;
-	bool WriteLevel(ULocalPlayer* LocalPlayer, FName ClassId, FName UpgradeId, int32 Level);
-	static FName GetClassId(const ULoadout* Loadout, bool bSharedAcrossHeroes);
+	int32 ReadLevel(ULocalPlayer* LocalPlayer, const ULoadout* Hero, bool bShared, EUpgradeKind Kind, FName Id, int32 Fallback) const;
+	bool WriteLevel(ULocalPlayer* LocalPlayer, const ULoadout* Hero, bool bShared, EUpgradeKind Kind, FName Id, int32 Level);
+	static FUpgradeLevels* FindLevels(FPlayerProfileData& Profile, const ULoadout* Hero, bool bShared, bool bCreate);
+	static TMap<FName, int32>& GetMap(FUpgradeLevels& Levels, EUpgradeKind Kind);
 	static const FStatUpgradeRow* FindStatRow(FName Upgrade);
-	static void AddClassLevels(FPlayerProfileData& Profile, FName ClassId, TMap<FName, int32>& OutLevels);
-	static FClassProgressionData* FindClass(FPlayerProfileData& Profile, FName ClassId);
-	static FProfileUpgradeData* FindUpgrade(FPlayerProfileData& Profile, FName ClassId, FName UpgradeId);
-	static FProfileUpgradeData& FindOrAddUpgrade(FPlayerProfileData& Profile, FName ClassId, FName UpgradeId);
 };

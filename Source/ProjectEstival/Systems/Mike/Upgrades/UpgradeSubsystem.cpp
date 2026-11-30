@@ -7,13 +7,11 @@
 #include "UpgradeSettings.h"
 #include "Engine/DataTable.h"
 
-const FName UUpgradeSubsystem::SharedProgressionId(TEXT("Shared"));
-
 int32 UUpgradeSubsystem::GetAbilityLevel(ULocalPlayer* LocalPlayer, const ULoadout* Loadout, const UAbilityDefinition* Ability) const
 {
 	if (!Ability) return 0;
 
-	const int32 Saved = ReadLevel(LocalPlayer, GetClassId(Loadout, Ability->bSharedAcrossHeroes), Ability->GetUpgradeId(), Ability->GetStartingLevel());
+	const int32 Saved = ReadLevel(LocalPlayer, Loadout, Ability->bSharedAcrossHeroes, EUpgradeKind::Ability, Ability->GetUpgradeId(), Ability->GetStartingLevel());
 	return Ability->ClampLevel(Saved);
 }
 
@@ -24,7 +22,7 @@ bool UUpgradeSubsystem::SetAbilityLevel(ULocalPlayer* LocalPlayer, const ULoadou
 	const int32 NewLevel = Ability->ClampLevel(Level);
 	if (NewLevel == GetAbilityLevel(LocalPlayer, Loadout, Ability)) return false;
 
-	return WriteLevel(LocalPlayer, GetClassId(Loadout, Ability->bSharedAcrossHeroes), Ability->GetUpgradeId(), NewLevel);
+	return WriteLevel(LocalPlayer, Loadout, Ability->bSharedAcrossHeroes, EUpgradeKind::Ability, Ability->GetUpgradeId(), NewLevel);
 }
 
 bool UUpgradeSubsystem::IncreaseAbilityLevel(ULocalPlayer* LocalPlayer, const ULoadout* Loadout, const UAbilityDefinition* Ability)
@@ -61,7 +59,7 @@ int32 UUpgradeSubsystem::GetStatRank(ULocalPlayer* LocalPlayer, const FName Upgr
 	const FStatUpgradeRow* Row = FindStatRow(Upgrade);
 	if (!Row) return 0;
 
-	const int32 Saved = ReadLevel(LocalPlayer, GetClassId(Hero, Row->bSharedAcrossHeroes), Upgrade, 0);
+	const int32 Saved = ReadLevel(LocalPlayer, Hero, Row->bSharedAcrossHeroes, EUpgradeKind::Stat, Upgrade, 0);
 	return FMath::Clamp(Saved, 0, Row->GetMaxRank());
 }
 
@@ -73,7 +71,7 @@ bool UUpgradeSubsystem::SetStatRank(ULocalPlayer* LocalPlayer, const FName Upgra
 	const int32 NewRank = FMath::Clamp(Rank, 0, Row->GetMaxRank());
 	if (NewRank == GetStatRank(LocalPlayer, Upgrade, Hero)) return false;
 
-	return WriteLevel(LocalPlayer, GetClassId(Hero, Row->bSharedAcrossHeroes), Upgrade, NewRank);
+	return WriteLevel(LocalPlayer, Hero, Row->bSharedAcrossHeroes, EUpgradeKind::Stat, Upgrade, NewRank);
 }
 
 bool UUpgradeSubsystem::IncreaseStatRank(ULocalPlayer* LocalPlayer, const FName Upgrade, const ULoadout* Hero)
@@ -82,65 +80,25 @@ bool UUpgradeSubsystem::IncreaseStatRank(ULocalPlayer* LocalPlayer, const FName 
 	return Current < GetStatMaxRank(Upgrade) && SetStatRank(LocalPlayer, Upgrade, Current + 1, Hero);
 }
 
-TMap<FName, int32> UUpgradeSubsystem::GetAllLevels(ULocalPlayer* LocalPlayer, const ULoadout* Loadout) const
+FUpgradeLevels UUpgradeSubsystem::GetHeroUpgrades(ULocalPlayer* LocalPlayer, const ULoadout* Hero) const
 {
-	TMap<FName, int32> Levels;
+	FUpgradeLevels Levels;
 
-	UPlayerProfileSaveGame* Save = GetProfile(LocalPlayer);
+	const UPlayerProfileSaveGame* Save = GetProfile(LocalPlayer);
 	if (!Save) return Levels;
 
-	if (Loadout) AddClassLevels(Save->Profile, Loadout->GetProgressionId(), Levels);
-	AddClassLevels(Save->Profile, SharedProgressionId, Levels);
+	if (const FUpgradeLevels* HeroLevels = Hero ? Save->Profile.HeroUpgrades.Find(Hero->GetProgressionId()) : nullptr) Levels = *HeroLevels;
+	Levels.Abilities.Append(Save->Profile.SharedUpgrades.Abilities);
+	Levels.Stats.Append(Save->Profile.SharedUpgrades.Stats);
 	return Levels;
 }
 
-UPlayerProfileSaveGame* UUpgradeSubsystem::GetProfile(ULocalPlayer* LocalPlayer) const
-{
-	const UPlayerProfileSubsystem* Profiles = UGameInstance::GetSubsystem<UPlayerProfileSubsystem>(GetGameInstance());
-	return Profiles && LocalPlayer ? Profiles->GetProfile(LocalPlayer) : nullptr;
-}
-
-int32 UUpgradeSubsystem::ReadLevel(ULocalPlayer* LocalPlayer, const FName ClassId, const FName UpgradeId, const int32 Fallback) const
-{
-	UPlayerProfileSaveGame* Save = GetProfile(LocalPlayer);
-	const FProfileUpgradeData* Data = Save ? FindUpgrade(Save->Profile, ClassId, UpgradeId) : nullptr;
-	return Data ? Data->UpgradeLevel : Fallback;
-}
-
-bool UUpgradeSubsystem::WriteLevel(ULocalPlayer* LocalPlayer, const FName ClassId, const FName UpgradeId, const int32 Level)
-{
-	const UPlayerProfileSubsystem* Profiles = UGameInstance::GetSubsystem<UPlayerProfileSubsystem>(GetGameInstance());
-	UPlayerProfileSaveGame* Save = GetProfile(LocalPlayer);
-	if (!Profiles || !Save || ClassId.IsNone()) return false;
-
-	const TArray<FClassProgressionData> Before = Save->Profile.ClassProgressions;
-
-	FProfileUpgradeData& Data = FindOrAddUpgrade(Save->Profile, ClassId, UpgradeId);
-	Data.UpgradeLevel = Level;
-	Data.bUnlocked = Level > 0;
-
-	if (!Profiles->SaveProfile(LocalPlayer))
-	{
-		Save->Profile.ClassProgressions = Before;
-		return false;
-	}
-
-	OnUpgradeLevelChanged.Broadcast(LocalPlayer, UpgradeId, Level);
-	return true;
-}
-
-FName UUpgradeSubsystem::GetClassId(const ULoadout* Loadout, const bool bSharedAcrossHeroes)
-{
-	if (bSharedAcrossHeroes) return SharedProgressionId;
-	return Loadout ? Loadout->GetProgressionId() : NAME_None;
-}
-
-void UUpgradeSubsystem::ApplyStatUpgrades(const TMap<FName, int32>& Levels, UStatisticsComponent* Stats, const UObject* Source)
+void UUpgradeSubsystem::ApplyStatUpgrades(const TMap<FName, int32>& StatRanks, UStatisticsComponent* Stats, const UObject* Source)
 {
 	if (!Stats) return;
 	Stats->RemoveAllFromSource(Source);
 
-	for (const auto& Pair : Levels)
+	for (const auto& Pair : StatRanks)
 	{
 		const FStatUpgradeRow* Row = FindStatRow(Pair.Key);
 		const int32 Rank = Row ? FMath::Clamp(Pair.Value, 0, Row->GetMaxRank()) : 0;
@@ -155,63 +113,59 @@ void UUpgradeSubsystem::ApplyStatUpgrades(const TMap<FName, int32>& Levels, USta
 	}
 }
 
+UPlayerProfileSaveGame* UUpgradeSubsystem::GetProfile(ULocalPlayer* LocalPlayer) const
+{
+	const UPlayerProfileSubsystem* Profiles = UGameInstance::GetSubsystem<UPlayerProfileSubsystem>(GetGameInstance());
+	return Profiles && LocalPlayer ? Profiles->GetProfile(LocalPlayer) : nullptr;
+}
+
+int32 UUpgradeSubsystem::ReadLevel(ULocalPlayer* LocalPlayer, const ULoadout* Hero, const bool bShared, const EUpgradeKind Kind, const FName Id, const int32 Fallback) const
+{
+	UPlayerProfileSaveGame* Save = GetProfile(LocalPlayer);
+	FUpgradeLevels* Levels = Save ? FindLevels(Save->Profile, Hero, bShared, false) : nullptr;
+	const int32* Level = Levels ? GetMap(*Levels, Kind).Find(Id) : nullptr;
+	return Level ? *Level : Fallback;
+}
+
+bool UUpgradeSubsystem::WriteLevel(ULocalPlayer* LocalPlayer, const ULoadout* Hero, const bool bShared, const EUpgradeKind Kind, const FName Id, const int32 Level)
+{
+	const UPlayerProfileSubsystem* Profiles = UGameInstance::GetSubsystem<UPlayerProfileSubsystem>(GetGameInstance());
+	UPlayerProfileSaveGame* Save = GetProfile(LocalPlayer);
+	if (!Profiles || !Save || (!bShared && !Hero)) return false;
+
+	FPlayerProfileData& Profile = Save->Profile;
+	const FUpgradeLevels SharedBefore = Profile.SharedUpgrades;
+	const TMap<FName, FUpgradeLevels> HeroBefore = Profile.HeroUpgrades;
+
+	GetMap(*FindLevels(Profile, Hero, bShared, true), Kind).Add(Id, Level);
+
+	if (!Profiles->SaveProfile(LocalPlayer))
+	{
+		Profile.SharedUpgrades = SharedBefore;
+		Profile.HeroUpgrades = HeroBefore;
+		return false;
+	}
+
+	OnUpgradeLevelChanged.Broadcast(LocalPlayer, Id, Level);
+	return true;
+}
+
+FUpgradeLevels* UUpgradeSubsystem::FindLevels(FPlayerProfileData& Profile, const ULoadout* Hero, const bool bShared, const bool bCreate)
+{
+	if (bShared) return &Profile.SharedUpgrades;
+	if (!Hero) return nullptr;
+
+	const FName HeroId = Hero->GetProgressionId();
+	return bCreate ? &Profile.HeroUpgrades.FindOrAdd(HeroId) : Profile.HeroUpgrades.Find(HeroId);
+}
+
+TMap<FName, int32>& UUpgradeSubsystem::GetMap(FUpgradeLevels& Levels, const EUpgradeKind Kind)
+{
+	return Kind == EUpgradeKind::Ability ? Levels.Abilities : Levels.Stats;
+}
+
 const FStatUpgradeRow* UUpgradeSubsystem::FindStatRow(const FName Upgrade)
 {
 	const UDataTable* Table = GetDefault<UUpgradeSettings>()->StatUpgradeTable.LoadSynchronous();
 	return Table && !Upgrade.IsNone() ? Table->FindRow<FStatUpgradeRow>(Upgrade, TEXT("UpgradeSubsystem"), false) : nullptr;
-}
-
-void UUpgradeSubsystem::AddClassLevels(FPlayerProfileData& Profile, const FName ClassId, TMap<FName, int32>& OutLevels)
-{
-	const FClassProgressionData* Class = FindClass(Profile, ClassId);
-	if (!Class) return;
-
-	for (const FProfileUpgradeData& Upgrade : Class->Upgrades)
-	{
-		OutLevels.Add(Upgrade.UpgradeId, Upgrade.UpgradeLevel);
-	}
-}
-
-FClassProgressionData* UUpgradeSubsystem::FindClass(FPlayerProfileData& Profile, const FName ClassId)
-{
-	for (FClassProgressionData& Class : Profile.ClassProgressions)
-	{
-		if (Class.ClassId == ClassId) return &Class;
-	}
-
-	return nullptr;
-}
-
-FProfileUpgradeData* UUpgradeSubsystem::FindUpgrade(FPlayerProfileData& Profile, const FName ClassId, const FName UpgradeId)
-{
-	if (ClassId.IsNone()) return nullptr;
-
-	FClassProgressionData* Class = FindClass(Profile, ClassId);
-	if (!Class) return nullptr;
-
-	for (FProfileUpgradeData& Upgrade : Class->Upgrades)
-	{
-		if (Upgrade.UpgradeId == UpgradeId) return &Upgrade;
-	}
-
-	return nullptr;
-}
-
-FProfileUpgradeData& UUpgradeSubsystem::FindOrAddUpgrade(FPlayerProfileData& Profile, const FName ClassId, const FName UpgradeId)
-{
-	if (FProfileUpgradeData* Existing = FindUpgrade(Profile, ClassId, UpgradeId)) return *Existing;
-
-	FClassProgressionData* Class = FindClass(Profile, ClassId);
-	if (!Class)
-	{
-		FClassProgressionData NewClass;
-		NewClass.ClassId = ClassId;
-		Profile.ClassProgressions.Add(NewClass);
-		Class = &Profile.ClassProgressions.Last();
-	}
-
-	FProfileUpgradeData NewUpgrade;
-	NewUpgrade.UpgradeId = UpgradeId;
-	Class->Upgrades.Add(NewUpgrade);
-	return Class->Upgrades.Last();
 }

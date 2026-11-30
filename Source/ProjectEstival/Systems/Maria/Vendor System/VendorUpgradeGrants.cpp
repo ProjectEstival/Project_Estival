@@ -3,16 +3,17 @@
 #include "VendorUpgradeGrants.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Systems/Core/Characters/CharacterBase.h"
 #include "Systems/Mike/Combat/Abilities/AbilityDefinition.h"
 #include "Systems/Mike/Combat/Loadouts/Loadout.h"
 #include "Systems/Mike/Upgrades/UpgradeSubsystem.h"
 
 namespace
 {
-	/** Null for bots, which have no profile to upgrade. */
+	/** Null for bots, which have no profile to upgrade, and for buyers that aren't a hero. */
 	UUpgradeSubsystem* FindUpgrades(const FVendorBuyer& Buyer)
 	{
-		return Buyer.LocalPlayer ? UGameInstance::GetSubsystem<UUpgradeSubsystem>(Buyer.LocalPlayer->GetGameInstance()) : nullptr;
+		return Buyer.LocalPlayer && Buyer.Character ? UGameInstance::GetSubsystem<UUpgradeSubsystem>(Buyer.Character->GetGameInstance()) : nullptr;
 	}
 
 	bool HasAbility(const ULoadout* Hero, const UAbilityDefinition* Ability)

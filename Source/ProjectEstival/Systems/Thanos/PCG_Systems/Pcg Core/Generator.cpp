@@ -19,14 +19,23 @@ AGenerator::AGenerator() {
 }
 
 void AGenerator::Generate() {
-	TryGenerate();
+	TryGenerate(PreviewFloor);
 }
 
-bool AGenerator::TryGenerate(){
+UProfile* AGenerator::GetProfileForFloor(int32 Floor) const {
+	if (FloorProfile.IsEmpty()) {
+		return nullptr;
+	}
+	const int32 Index = FMath::Clamp(Floor -1,0, FloorProfile.Num() -1);
+	return FloorProfile[Index];
+}
+
+bool AGenerator::TryGenerate(int32 Floor){
 	Clear();
 
+	Profile = GetProfileForFloor(Floor);
 	if (!Profile || !Profile->RoomTable) {
-		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: no Profile or RoomTable set"));
+		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: no Profile or RoomTable for floor %d"), Floor);
 		return false;
 	}
 
@@ -133,7 +142,7 @@ TSubclassOf<AActor> AGenerator::PickVariant(const FRoomModule& Module) {
 }
 
 void AGenerator::BuildFloor_Implementation(int32 Floor) {
-	const bool bGenerated = TryGenerate();
+	const bool bGenerated = TryGenerate(Floor);
 	if (!bGenerated) {
 		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: floor %d failed to generate"), Floor);
 	}

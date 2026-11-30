@@ -8,6 +8,9 @@
 
 class UStaticMesh;
 class UTexture2D;
+class ULocalPlayer;
+class ULoadout;
+class AEstivalBaseCharacter;
 
 /** One currency amount, paid through UCurrencySubsystem. Storage picks the balance: Run (runes) or Permanent (fragments). */
 USTRUCT(BlueprintType)
@@ -20,9 +23,35 @@ struct FVendorPrice
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vendor", meta = (ClampMin = "0"))
 	int32 Amount = 0;
+
+	/** Added to Amount for every level the buyer already has, so each upgrade level costs more. 
+	 * On reroll prices, for every reroll already used. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vendor", meta = (ClampMin = "0"))
+	int32 IncreasePerLevel = 0;
+
+	int32 GetAmount(const int32 Level) const { return Amount + IncreasePerLevel * FMath::Max(Level, 0); }
 };
 
-/** What a purchase gives the buyer: a temporary stat boost, an ability unlock, a potion...
+/** Who is buying. The vendor resolves it once and hands it to every grant, so they all agree on the player and the hero. */
+USTRUCT(BlueprintType)
+struct FVendorBuyer
+{
+	GENERATED_BODY()
+
+	/** The hero that came to the vendor. Null when the buyer isn't a hero. */
+	UPROPERTY(BlueprintReadOnly, Category = "Vendor")
+	TObjectPtr<AEstivalBaseCharacter> Character;
+
+	/** Whose profile pays and keeps permanent upgrades. Null for bots. */
+	UPROPERTY(BlueprintReadOnly, Category = "Vendor")
+	TObjectPtr<ULocalPlayer> LocalPlayer;
+
+	/** The hero that per-hero upgrades go to: the vendor's class, or the hero the buyer is playing when the vendor has none. */
+	UPROPERTY(BlueprintReadOnly, Category = "Vendor")
+	TObjectPtr<ULoadout> Hero;
+};
+
+/** What a purchase gives the buyer: a temporary stat boost, an ability upgrade, a stat upgrade...
  * Stateless, because one instance lives in the item asset and is shared by every vendor selling it.
  * */
 UCLASS(Abstract, Blueprintable, EditInlineNew, DefaultToInstanced, CollapseCategories)
@@ -33,12 +62,29 @@ class PROJECTESTIVAL_API UVendorGrant : public UObject
 public:
 	/** Checked before the buyer is charged, so a grant that can't apply (maxed, already unlocked) refuses the purchase for free. */
 	UFUNCTION(BlueprintNativeEvent, Category = "Vendor")
-	bool CanGrant(AActor* Buyer) const;
-	virtual bool CanGrant_Implementation(AActor* Buyer) const { return true; }
+	bool CanGrant(const FVendorBuyer& Buyer) const;
+	virtual bool CanGrant_Implementation(const FVendorBuyer& Buyer) const { return true; }
 
+	/** Runs after the buyer paid. Returning false gives the payment back, for a grant that failed (a profile that didn't save). */
 	UFUNCTION(BlueprintNativeEvent, Category = "Vendor")
-	void Grant(AActor* Buyer) const;
-	virtual void Grant_Implementation(AActor* Buyer) const {}
+	bool Grant(const FVendorBuyer& Buyer) const;
+	virtual bool Grant_Implementation(const FVendorBuyer& Buyer) const { return true; }
+
+	/** Levels the buyer already has of what this gives (an ability's bought levels, a stat upgrade's rank).
+	 * The price goes up per level from it. */
+	UFUNCTION(BlueprintNativeEvent, Category = "Vendor")
+	int32 GetLevel(const FVendorBuyer& Buyer) const;
+	virtual int32 GetLevel_Implementation(const FVendorBuyer& Buyer) const { return 0; }
+
+	/** How many levels there are to buy. 0 for grants without levels, like stat boosts. */
+	UFUNCTION(BlueprintNativeEvent, Category = "Vendor")
+	int32 GetMaxLevel() const;
+	virtual int32 GetMaxLevel_Implementation() const { return 0; }
+
+	/** Kept in the profile, instead of lasting for this run only. */
+	UFUNCTION(BlueprintNativeEvent, Category = "Vendor")
+	bool IsPermanent() const;
+	virtual bool IsPermanent_Implementation() const { return false; }
 };
 
 /** A rarity bracket (Common, Rare, Epic, Legendary...). Its items share its spawn chance. */
@@ -55,14 +101,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Info")
 	FLinearColor Color = FLinearColor::White;
 
-	/** 0 to 1, relative to the other tiers on offer (they don't need to add up to 1). Inside the tier items are picked by their own catalog weight,
+	/** 0 to 1, relative to the other tiers on offer (they don't need to add up to 1).
+	 * Inside the tier items are picked by their own catalog weight,
 	 * so adding items to a tier never changes how often the tier turns up.
 	 * */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0", ClampMax = "1"))
 	float SpawnWeight = 1.f;
 };
 
-/** Something a vendor can sell. Run vendors and permanent vendors use the same asset, they only differ in the currencies and grants inside. */
+/** Something a vendor can sell. Run vendors and permanent vendors use the same asset,
+ * they only differ in the currencies and grants inside. */
 UCLASS(BlueprintType)
 class PROJECTESTIVAL_API UVendorItemDefinition : public UDataAsset
 {
@@ -82,7 +130,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	TObjectPtr<UStaticMesh> DisplayMesh;
 
-	/** Rarity. Sets the spawn chance only, the price is the item's own. Leave empty for items with no rarity, like the permanent vendor's. */
+	/** Rarity. Sets the spawn chance only, the price is the item's own.
+	 * Leave empty for items with no rarity, like the permanent vendor's. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cost")
 	TObjectPtr<UVendorTier> Tier;
 

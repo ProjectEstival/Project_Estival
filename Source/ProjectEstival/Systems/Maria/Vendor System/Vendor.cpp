@@ -226,6 +226,7 @@ UVendorItemDefinition* AVendor::RollItem(const UVendorCatalog* SourceCatalog, co
 	for (const FVendorCatalogEntry& Entry : SourceCatalog->Entries)
 	{
 		if (!Entry.Item || Entry.Weight <= 0.f) continue;
+		if (Entry.Item->Tier && Entry.Item->Tier->SpawnWeight <= 0.f) continue;
 
 		All.Add(&Entry);
 		if (!Avoid.Contains(Entry.Item.Get())) Fresh.Add(&Entry);
@@ -237,7 +238,7 @@ EVendorTransactionResult AVendor::ProcessPurchase(AVendorItem* Item, AActor* Buy
 {
 	const FVendorSlot* Slot = FindSlot(Item);
 	const UVendorItemDefinition* Definition = Slot ? Item->GetDefinition() : nullptr;
-	if (!Definition || !Buyer) return EVendorTransactionResult::Unavailable;
+	if (!Definition || !Buyer || !CanServe(Buyer)) return EVendorTransactionResult::Unavailable;
 
 	const FVendorBuyer Customer = MakeBuyer(Buyer);
 	const FVendorOffer Offer = MakeOffer(Definition, Customer);
@@ -260,7 +261,7 @@ EVendorTransactionResult AVendor::ProcessPurchase(AVendorItem* Item, AActor* Buy
 
 EVendorTransactionResult AVendor::ProcessReroll(AActor* Buyer)
 {
-	if (!Buyer || !CanReroll()) return EVendorTransactionResult::Unavailable;
+	if (!Buyer || !CanServe(Buyer) || !CanReroll()) return EVendorTransactionResult::Unavailable;
 
 	ULocalPlayer* LocalPlayer = FindLocalPlayer(Buyer);
 	const TMap<ECurrencyStorage, int32> Price = GetRerollPrice();

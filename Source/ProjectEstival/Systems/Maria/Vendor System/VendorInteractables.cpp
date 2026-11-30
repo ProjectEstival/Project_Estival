@@ -60,12 +60,34 @@ void AVendorItem::OnReleased_Implementation()
 {
 	Super::OnReleased_Implementation();
 	SetDefinition(nullptr);
+	HeldDefinitions.Reset();
 }
 
 bool AVendorItem::TryInteract_Implementation(AActor* Interactor)
 {
 	AVendor* Vendor = GetVendor();
-	return Vendor && Vendor->TryPurchase(this, Interactor) == EVendorTransactionResult::Success;
+	if (!Vendor) return false;
+
+	const TObjectPtr<UVendorItemDefinition>* Held = HeldDefinitions.Find(Interactor);
+	const bool bReplaced = Held && *Held != Definition;
+	HeldDefinitions.Remove(Interactor);
+
+	if (bReplaced)
+	{
+		Vendor->OnTransaction.Broadcast(this, Interactor, EVendorTransactionResult::Unavailable);
+		return false;
+	}
+	return Vendor->TryPurchase(this, Interactor) == EVendorTransactionResult::Success;
+}
+
+void AVendorItem::OnHoldStarted_Implementation(AActor* Interactor)
+{
+	HeldDefinitions.Add(Interactor, Definition);
+}
+
+void AVendorItem::OnHoldCancelled_Implementation(AActor* Interactor)
+{
+	HeldDefinitions.Remove(Interactor);
 }
 
 void AVendorItem::SetDefinition(UVendorItemDefinition* NewDefinition)

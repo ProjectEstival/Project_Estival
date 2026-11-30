@@ -59,8 +59,13 @@ public:
 #pragma region Public Methods
 	AVendorItem();
 
-	/** Affordability is checked here, on completion of the hold, so the player gets failure feedback through the vendor's OnTransaction. */
+	/** Affordability is checked here, on completion of the hold, so the player gets failure feedback through the vendor's OnTransaction.
+	 * Refused when the product changed during the hold, so a player only ever buys what they started holding for. */
 	virtual bool TryInteract_Implementation(AActor* Interactor) override;
+
+	/** Remembers the product the hold started on. */
+	virtual void OnHoldStarted_Implementation(AActor* Interactor) override;
+	virtual void OnHoldCancelled_Implementation(AActor* Interactor) override;
 
 	virtual void OnAcquired_Implementation() override;
 	virtual void OnReleased_Implementation() override;
@@ -83,6 +88,10 @@ private:
 #pragma region Private Fields
 	UPROPERTY()
 	TObjectPtr<UVendorItemDefinition> Definition;
+
+	/** The product each player is holding for. Another player's purchase or a reroll can replace it before the hold ends. */
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<AActor>, TObjectPtr<UVendorItemDefinition>> HeldDefinitions;
 #pragma endregion
 
 #pragma region Private Methods

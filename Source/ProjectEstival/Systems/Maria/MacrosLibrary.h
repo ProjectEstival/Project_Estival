@@ -17,16 +17,16 @@ public:
 	
 };
 
-class FScopedTimer
-{
-public:
-	FScopedTimer(const TCHAR* InName) : Name(InName), StartTime(FPlatformTime::Seconds()){}
-	~FScopedTimer()
-	{
-		const double Elapsed = FPlatformTime::Seconds() - StartTime;
-	}
-	
-private:
-	const TCHAR* Name;
-	double StartTime;
-};
+//class FScopedTimer
+//{
+//public:
+//	FScopedTimer(const TCHAR* InName) : Name(InName), StartTime(FPlatformTime::Seconds()){}
+//	~FScopedTimer()
+//	{
+//		const double Elapsed = FPlatformTime::Seconds() - StartTime;
+//	}
+//
+//private:
+//	const TCHAR* Name;
+//	double StartTime;
+//};

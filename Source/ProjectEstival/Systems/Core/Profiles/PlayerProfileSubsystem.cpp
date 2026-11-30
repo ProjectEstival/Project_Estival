@@ -4,6 +4,7 @@
 #include "Systems/Core/Profiles/PlayerProfileRepository.h"
 #include "Systems/Core/Profiles/PlayerOnboardingQueue.h"
 #include "Systems/Core/Input/PlayerJoinInputSubsystem.h"
+#include "Systems/Core/Characters/PlayerBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/EditableText.h"
 #include "Components/Widget.h"
@@ -44,8 +45,9 @@ bool UPlayerProfileSubsystem::HandlePreprocessorJoinKeyDown(const FKeyEvent& Key
 	
     ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>();
     const FLocalPlayerSessionRecord* DeviceRecord = Directory ? Directory->FindPlayerForDevice(DeviceId) : nullptr;
-    ULocalPlayer* InputPlayer = DeviceRecord ? DeviceRecord->LocalPlayer.Get() : (GEngine ? GEngine->GetLocalPlayerFromInputDevice(GetWorld(), DeviceId) : nullptr);
-
+	// Platform-user mappings are not ownership. In particular, the first gamepad can still be mapped to player 0 after the keyboard joined. Only an explicit session directory association means that this device has already joined.
+	ULocalPlayer* InputPlayer = DeviceRecord ? DeviceRecord->LocalPlayer.Get() : nullptr;
+	
     // Existing players keep using A/Enter for focused UI after onboarding. The join service only consumes the key for devices that still haven't joined yet
     if (const ULocalPlayer* CurrentPlayer = OnboardingQueue ? OnboardingQueue->GetCurrentPlayer() : nullptr; IsValid(CurrentPlayer))
     {
@@ -54,7 +56,7 @@ bool UPlayerProfileSubsystem::HandlePreprocessorJoinKeyDown(const FKeyEvent& Key
             if (Directory) Directory->AssociateInputDevice(InputPlayer, DeviceId);
             return false;
         }
-
+		
         // A different, already-onboarded player's A press must not interact with either the onboarding popup or UI beneath it
         if (IsValid(InputPlayer) && Directory && Directory->GetProfileId(InputPlayer).IsValid()) return true;
     }
@@ -83,22 +85,81 @@ void UPlayerProfileSubsystem::HandleInputDeviceDisconnected(const FInputDeviceId
 	ULocalPlayer* LocalPlayer = Record ? Record->LocalPlayer.Get() : nullptr;
 	if (!IsValid(LocalPlayer)) return;
 	const bool bHasOtherInputDevices = Record->InputDevices.Num() > 1;
-	const bool bIsFirstLocalPlayer = GI->GetLocalPlayerByIndex(0) == LocalPlayer;
 	Directory->RemoveInputDevice(InputDeviceId);
 	
 	if (!bHasOtherInputDevices)
 	{
 		// No device can control this local player now, so remove it rather than opening another popup
-		OnPlayerDisconnected.Broadcast(LocalPlayer);
-		// Clear orphaned modal widgets before destroying the player's controller and HUD
-		AHUDBase::ClearPlayerModalWidgets(GI->GetWorld(), LocalPlayer);
 		ReleaseProfile(LocalPlayer);
-		Directory->UnregisterPlayer(LocalPlayer);
 		if (OnboardingQueue) OnboardingQueue->RemovePlayer(LocalPlayer);
 		TemporaryPlayers.Remove(LocalPlayer);
-		// Keep player 0's HUD alive because it owns the shared base menu widget
-		if (!bIsFirstLocalPlayer) GI->RemoveLocalPlayer(LocalPlayer);
+		// Compact before touching the HUD. Player 0 remains the shared UI owner, while later local-player sessions are moved into its slot.
+		CompactPlayersAfterDisconnect(LocalPlayer);
+		OnPlayerDisconnected.Broadcast(LocalPlayer);
+		AHUDBase::ClearPlayerModalWidgets(GI->GetWorld(), LocalPlayer);
 	}
+}
+
+void UPlayerProfileSubsystem::CompactPlayersAfterDisconnect(ULocalPlayer* DisconnectedPlayer)
+{
+	UGameInstance* GI = GetGameInstance();
+	ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	if (!GI || !Directory || !IsValid(DisconnectedPlayer)) return;
+	
+	const TArray<ULocalPlayer*> LocalPlayers = GI->GetLocalPlayers();
+	const int32 DisconnectedIndex = LocalPlayers.IndexOfByKey(DisconnectedPlayer);
+	if (DisconnectedIndex == INDEX_NONE || LocalPlayers.Num() <= 1) return;
+	
+	struct FSessionSnapshot
+	{
+		FGuid ProfileId;
+		TArray<FInputDeviceId> InputDevices;
+		TSubclassOf<APlayerBase> SelectedCharacter;
+	};
+	
+	TArray<FSessionSnapshot> Snapshots;
+	Snapshots.SetNum(LocalPlayers.Num());
+	for (int32 Index = 0; Index < LocalPlayers.Num(); ++Index)
+	{
+		if (const FLocalPlayerSessionRecord* Record = Directory->FindPlayer(LocalPlayers[Index]))
+		{
+			Snapshots[Index].ProfileId = Record->ProfileId;
+			Snapshots[Index].InputDevices = Record->InputDevices;
+		}
+		if (const TSubclassOf<APlayerBase>* Character = Directory->SelectedCharacters.Find(LocalPlayers[Index])) Snapshots[Index].SelectedCharacter = *Character;
+	}
+
+	IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
+	for (int32 DestinationIndex = DisconnectedIndex; DestinationIndex < LocalPlayers.Num() - 1; ++DestinationIndex)
+	{
+		ULocalPlayer* Destination = LocalPlayers[DestinationIndex];
+		const auto& [ProfileId, InputDevices, SelectedCharacter] = Snapshots[DestinationIndex + 1];
+		if (!IsValid(Destination)) continue;
+		
+		if (const FLocalPlayerSessionRecord* Existing = Directory->FindPlayer(Destination))
+		{
+			for (const FInputDeviceId DeviceId : Existing->InputDevices) Directory->RemoveInputDevice(DeviceId);
+		}
+		Directory->SetProfile(Destination, FGuid());
+		Directory->SelectedCharacters.Remove(Destination);
+		
+		const FPlatformUserId TargetUserId = Destination->GetPlatformUserId();
+		for (const FInputDeviceId DeviceId : InputDevices)
+		{
+			const FPlatformUserId CurrentUserId = Mapper.GetUserForInputDevice(DeviceId);
+			if (TargetUserId.IsValid() && CurrentUserId != TargetUserId) Mapper.Internal_ChangeInputDeviceUserMapping(DeviceId, TargetUserId, CurrentUserId);
+			Directory->AssociateInputDevice(Destination, DeviceId);
+		}
+		if (ProfileId.IsValid()) Directory->SetProfile(Destination, ProfileId);
+		if (SelectedCharacter) Directory->SelectedCharacters.Add(Destination, SelectedCharacter);
+	}
+	
+	ULocalPlayer* LastPlayer = LocalPlayers.Last();
+	if (!IsValid(LastPlayer)) return;
+	Directory->UnregisterPlayer(LastPlayer);
+	TemporaryPlayers.Remove(LastPlayer);
+	if (OnboardingQueue) OnboardingQueue->RemovePlayer(LastPlayer);
+	GI->RemoveLocalPlayer(LastPlayer);
 }
 bool UPlayerProfileSubsystem::HandleCancelInput(const FInputDeviceId InputDeviceId) const
 {
@@ -123,8 +184,7 @@ bool UPlayerProfileSubsystem::HandleCancelInput(const FInputDeviceId InputDevice
 	// A back press outside onboarding releases this device's current profile
 	if (!Directory || !Directory->GetProfileId(InputPlayer).IsValid()) return false;
 	ReleaseProfile(InputPlayer);
-	if (IsMandatoryProfilePlayer(InputPlayer)) RequireProfileForFirstPlayer(InputPlayer);
-	else EnqueuePlayer(InputPlayer);
+	EnqueuePlayer(InputPlayer);
 	if (ULocalPlayerSessionDirectory* MutableDirectory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr) MutableDirectory->AssociateInputDevice(InputPlayer, InputDeviceId);
 	return true;
 }
@@ -163,24 +223,6 @@ void UPlayerProfileSubsystem::SetJoinInputEnabled(const bool bEnabled)
     {
         if (UPlayerJoinInputSubsystem* Input = GI->GetSubsystem<UPlayerJoinInputSubsystem>()) Input->SetInputEnabled(bEnabled);
     }
-}
-
-// Mandatory profile
-void UPlayerProfileSubsystem::RequireProfileForFirstPlayer(ULocalPlayer* LocalPlayer) const
-{
-    if (!IsPlayerRegistered(LocalPlayer)) return;
-    if (ULocalPlayerSessionDirectory* Directory = GetGameInstance()->GetSubsystem<ULocalPlayerSessionDirectory>())
-	{
-		Directory->RegisterPlayer(LocalPlayer);
-		if (const FInputDeviceId KeyboardDeviceId = IPlatformInputDeviceMapper::Get().GetDefaultInputDevice(); KeyboardDeviceId.IsValid()) Directory->AssociateInputDevice(LocalPlayer, KeyboardDeviceId);
-	}
-	// Keep the retained first local player mandatory after it rejoins
-    if (OnboardingQueue && GetGameInstance() && GetGameInstance()->GetLocalPlayerByIndex(0) == LocalPlayer) OnboardingQueue->SetMandatoryPlayer(LocalPlayer);
-    EnqueuePlayer(LocalPlayer);
-}
-bool UPlayerProfileSubsystem::IsMandatoryProfilePlayer(const ULocalPlayer* LocalPlayer) const
-{
-    return OnboardingQueue && OnboardingQueue->IsMandatoryPlayer(LocalPlayer);
 }
 
 // Selection queue
@@ -244,22 +286,20 @@ void UPlayerProfileSubsystem::CancelProfileSelection(ULocalPlayer* LocalPlayer)
 {
     if (!IsValid(LocalPlayer) || !OnboardingQueue || OnboardingQueue->GetCurrentPlayer() != LocalPlayer) return;
 
-    // Mandatory players must select or create a profile
-    if (IsMandatoryProfilePlayer(LocalPlayer)) return;
-
-    UGameInstance* GI = GetGameInstance();
-    if (!GI) return;
-
     // Remove duplicate queue entries for this player
+	FInputDeviceId InputDeviceId;
+	if (const UGameInstance* GI = GetGameInstance())
+	{
+		if (const ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+		{
+			if (const FLocalPlayerSessionRecord* Record = Directory->FindPlayer(LocalPlayer); Record && !Record->InputDevices.IsEmpty()) InputDeviceId = Record->InputDevices[0];
+		}
+	}
     ReleaseProfile(LocalPlayer);
     OnboardingQueue->CancelCurrent(LocalPlayer);
-
-    // Only remove local players created provisionally by this subsystem's join flow
-    if (TemporaryPlayers.Remove(LocalPlayer) > 0 && IsPlayerRegistered(LocalPlayer))
-    {
-        if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>()) Directory->UnregisterPlayer(LocalPlayer);
-        GI->RemoveLocalPlayer(LocalPlayer);
-    }
+	
+	// Popup closure (Esc/B) is also a logical device removal. Use the same path as a hardware disconnect so later local players compact into this slot.
+	if (InputDeviceId.IsValid()) HandleInputDeviceDisconnected(InputDeviceId);
 }
 
 // Profile lookup and assignment

@@ -69,6 +69,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Loadout|Slots", meta = (Categories = "Ability."))
 	bool HasFollowUp(FGameplayTag Slot) const;
 
+	/** 0 = locked or no slot. */
+	UFUNCTION(BlueprintPure, Category = "Loadout|Upgrades", meta = (Categories = "Ability."))
+	int32 GetAbilityLevel(FGameplayTag Slot) const;
+
+	/** The ability the slot was given, before upgrade levels. Progress is saved against this one. */
+	UFUNCTION(BlueprintPure, Category = "Loadout|Upgrades", meta = (Categories = "Ability."))
+	UAbilityDefinition* GetBaseAbility(FGameplayTag Slot) const;
+
+	/** Looks up every slot's level again and swaps in that level's ability. Cooldowns are kept. */
+	UFUNCTION(BlueprintCallable, Category = "Loadout|Upgrades")
+	void RefreshLevels();
+
+	/** The upgrade levels this loadout plays, keyed by ability id. Abilities not in here play their starting level. */
+	UFUNCTION(BlueprintCallable, Category = "Loadout|Upgrades")
+	void SetUpgradeLevels(const TMap<FName, int32>& Levels);
+
 	UFUNCTION(BlueprintPure, Category = "Loadout|Cooldowns", meta = (Categories = "Ability."))
 	bool IsOnCooldown(FGameplayTag Slot) const;
 
@@ -130,7 +146,7 @@ private:
 	friend class UAbilityActivation;
 	friend class UAbilityTask;
 
-	FAbilityContext MakeContext(UAbilityDefinition* Ability, UAbilityActivation* Activation = nullptr);
+	FAbilityContext MakeContext(FGameplayTag Slot, UAbilityDefinition* Ability, UAbilityActivation* Activation = nullptr);
 	UStatisticsComponent* GetStats();
 	float GetAttackSpeed();
 	bool TryCommit(FGameplayTag Slot, const UAbilityDefinition* Ability, bool bFromFollowUp);
@@ -148,6 +164,11 @@ private:
 	void ClearFollowUp(FGameplayTag Slot, bool bBroadcast);
 	void StartFollowUpWindow(FGameplayTag Slot, float Window);
 	void RepeatIfHeld(FGameplayTag Slot);
+
+	int32 ResolveLevel(const UAbilityDefinition* Base) const;
+
+	/** Swaps the slot to Level's ability. Keeps the cooldown, drops a pending follow-up. */
+	void ApplyLevel(FGameplayTag Slot, int32 Level);
 
 	UResourceComponent* GetResources();
 	bool CanAffordCosts(const UAbilityDefinition* Ability);
@@ -177,6 +198,9 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Loadout|Debug")
 	TMap<FGameplayTag, FAbilitySlot> Slots;
+
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Loadout|Debug")
+	TMap<FName, int32> UpgradeLevels;
 
 	TSet<FGameplayTag> HeldSlots;
 };

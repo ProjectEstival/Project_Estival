@@ -64,11 +64,44 @@ void ULoadoutComponent::EquipAbility(const FGameplayTag Slot, UAbilityDefinition
 	ClearFollowUp(Slot, false);
 	FAbilitySlot& SlotData = Slots.FindOrAdd(Slot);
 
-	SlotData.Ability = Ability;
+	SlotData.Base = Ability;
 	SlotData.CooldownStart = 0.f;
 	SlotData.CooldownEnd = 0.f;
 
-	OnSlotChanged.Broadcast(Slot, Ability);
+	ApplyLevel(Slot, ResolveLevel(Ability));
+}
+
+int32 ULoadoutComponent::GetAbilityLevel(const FGameplayTag Slot) const
+{
+	const FAbilitySlot* SlotData = Slots.Find(Slot);
+	return SlotData ? SlotData->Level : 0;
+}
+
+UAbilityDefinition* ULoadoutComponent::GetBaseAbility(const FGameplayTag Slot) const
+{
+	const FAbilitySlot* SlotData = Slots.Find(Slot);
+	return SlotData ? SlotData->Base.Get() : nullptr;
+}
+
+void ULoadoutComponent::RefreshLevels()
+{
+	TArray<FGameplayTag> SlotTags;
+	Slots.GetKeys(SlotTags);
+
+	for (const FGameplayTag& Slot : SlotTags)
+	{
+		const FAbilitySlot* SlotData = Slots.Find(Slot);
+		if (!SlotData || !SlotData->Base) continue;
+
+		const int32 Level = ResolveLevel(SlotData->Base);
+		if (Level != SlotData->Level) ApplyLevel(Slot, Level);
+	}
+}
+
+void ULoadoutComponent::SetUpgradeLevels(const TMap<FName, int32>& Levels)
+{
+	UpgradeLevels = Levels;
+	RefreshLevels();
 }
 
 UAbilityDefinition* ULoadoutComponent::GetAbility(const FGameplayTag Slot) const
@@ -161,7 +194,7 @@ FString ULoadoutComponent::GetBlockReason(const FGameplayTag Slot)
 	if (IsOnCooldown(Slot)) return TEXT("on cooldown");
 	if (Active && !Ability->bCanInterrupt) return TEXT("another ability is active");
 
-	const FAbilityContext Context = MakeContext(Ability);
+	const FAbilityContext Context = MakeContext(Slot, Ability);
 
 	for (const TObjectPtr<UAbilityPredicate>& Predicate : Ability->Predicates)
 	{
@@ -364,6 +397,26 @@ void ULoadoutComponent::StartFollowUpWindow(const FGameplayTag Slot, const float
 		false);
 }
 
+int32 ULoadoutComponent::ResolveLevel(const UAbilityDefinition* Base) const
+{
+	if (!Base) return 0;
+
+	const int32* Level = UpgradeLevels.Find(Base->GetUpgradeId());
+	return Level ? Base->ClampLevel(*Level) : Base->GetStartingLevel();
+}
+
+void ULoadoutComponent::ApplyLevel(const FGameplayTag Slot, const int32 Level)
+{
+	FAbilitySlot* SlotData = Slots.Find(Slot);
+	if (!SlotData) return;
+
+	ClearFollowUp(Slot, false);
+	SlotData->Level = Level;
+	SlotData->Ability = SlotData->Base ? SlotData->Base->GetAbilityAtLevel(Level) : nullptr;
+
+	OnSlotChanged.Broadcast(Slot, SlotData->Ability);
+}
+
 bool ULoadoutComponent::CanAffordCosts(const UAbilityDefinition* Ability)
 {
 	const UResourceComponent* Resources = GetResources();
@@ -425,7 +478,7 @@ UAimComponent* ULoadoutComponent::GetAim()
 	return AimComponent.Get();
 }
 
-FAbilityContext ULoadoutComponent::MakeContext(UAbilityDefinition* Ability, UAbilityActivation* Activation)
+FAbilityContext ULoadoutComponent::MakeContext(const FGameplayTag Slot, UAbilityDefinition* Ability, UAbilityActivation* Activation)
 {
 	AActor* Owner = GetOwner();
 
@@ -439,5 +492,6 @@ FAbilityContext ULoadoutComponent::MakeContext(UAbilityDefinition* Ability, UAbi
 	Context.Activation = Activation;
 	Context.Origin = Owner->GetActorLocation();
 	Context.Direction = GetAim()->GetAimDirection();
+	Context.Level = GetAbilityLevel(Slot);
 	return Context;
 }

@@ -14,7 +14,7 @@ enum class EAbilityFacing : uint8
 	OnCommit
 };
 
-UCLASS(BlueprintType)
+UCLASS(BlueprintType, AutoCollapseCategories = ("Upgrades"))
 class PROJECTESTIVAL_API UAbilityDefinition : public UDataAsset
 {
 	GENERATED_BODY()
@@ -76,4 +76,45 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Execution")
 	TArray<TObjectPtr<UAbilityEffect>> Effects;
+
+	/** Starts at level 0 and has to be unlocked first. Only read on the ability the loadout points to. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrades")
+	bool bStartsLocked = false;
+
+	/** One level for all heroes instead of one per hero (e.g. elixirs). Only read on the ability the loadout points to. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrades")
+	bool bSharedAcrossHeroes = false;
+
+	/** Level 2, 3 and so on. This asset is level 1. 
+	 * An entry can point back to this asset and branch by Ability Level. 
+	 * This is only read on the ability the loadout points to. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrades")
+	TArray<TObjectPtr<UAbilityDefinition>> UpgradeLevels;
+
+	UFUNCTION(BlueprintPure, Category = "Upgrades")
+	int32 GetMaxLevel() const { return 1 + UpgradeLevels.Num(); }
+
+	UFUNCTION(BlueprintPure, Category = "Upgrades")
+	int32 GetStartingLevel() const { return bStartsLocked ? 0 : 1; }
+
+	/** Keeps Level between the starting level and the max level. */
+	UFUNCTION(BlueprintPure, Category = "Upgrades")
+	int32 ClampLevel(const int32 Level) const { return FMath::Clamp(Level, GetStartingLevel(), GetMaxLevel()); }
+
+	/** What Level plays, after clamping. Null when locked. An empty level plays the closest filled level below it. */
+	UFUNCTION(BlueprintPure, Category = "Upgrades")
+	UAbilityDefinition* GetAbilityAtLevel(const int32 Level)
+	{
+		const int32 Clamped = ClampLevel(Level);
+		if (Clamped <= 0) return nullptr;
+
+		for (int32 Index = Clamped - 2; Index >= 0; --Index)
+		{
+			if (UpgradeLevels[Index]) return UpgradeLevels[Index];
+		}
+		return this;
+	}
+
+	/** Saved progress is stored under this. Renaming the asset resets it. */
+	FName GetUpgradeId() const { return GetFName(); }
 };

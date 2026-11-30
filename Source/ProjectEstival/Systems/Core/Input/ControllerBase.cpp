@@ -78,10 +78,7 @@ void AControllerBase::PushUpgradeLevels() const
 	const UUpgradeSubsystem* Upgrades = UGameInstance::GetSubsystem<UUpgradeSubsystem>(GetGameInstance());
 	if (!LoadoutComponent || !Upgrades) return;
 	
-	const ULoadout* Loadout = LoadoutComponent->GetLoadout();
-	if (!Loadout) Loadout = LoadoutComponent->DefaultLoadout.Get();
-
-	const FUpgradeLevels Levels = Upgrades->GetHeroUpgrades(GetLocalPlayer(), Loadout);
+	const FUpgradeLevels Levels = Upgrades->GetHeroUpgrades(GetLocalPlayer(), LoadoutComponent->GetLoadoutOrDefault());
 	LoadoutComponent->SetUpgradeLevels(Levels.Abilities);
 	UUpgradeSubsystem::ApplyStatUpgrades(Levels.Stats, Hero->GetStatistics(), this);
 }

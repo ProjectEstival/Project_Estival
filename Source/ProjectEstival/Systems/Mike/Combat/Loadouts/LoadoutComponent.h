@@ -60,6 +60,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Loadout")
 	ULoadout* GetLoadout() const { return CurrentLoadout; }
 
+	UFUNCTION(BlueprintPure, Category = "Loadout")
+	ULoadout* GetLoadoutOrDefault() const { return CurrentLoadout ? CurrentLoadout : DefaultLoadout; }
+
 	UFUNCTION(BlueprintCallable, Category = "Loadout|Slots", meta = (Categories = "Ability."))
 	void EquipAbility(FGameplayTag Slot, UAbilityDefinition* Ability);
 

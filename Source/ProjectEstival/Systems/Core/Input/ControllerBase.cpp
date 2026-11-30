@@ -68,5 +68,5 @@ void AControllerBase::PushUpgradeLevels() const
 	
 	const ULoadout* Loadout = LoadoutComponent->GetLoadout();
 	if (!Loadout) Loadout = LoadoutComponent->DefaultLoadout.Get();
-	LoadoutComponent->SetUpgradeLevels(Upgrades->GetAllAbilityLevels(GetLocalPlayer(), Loadout));
+	LoadoutComponent->SetUpgradeLevels(Upgrades->GetAllLevels(GetLocalPlayer(), Loadout));
 }

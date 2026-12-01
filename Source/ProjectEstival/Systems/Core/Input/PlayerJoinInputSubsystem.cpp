@@ -92,6 +92,7 @@ private:
 void UPlayerJoinInputSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	
 	ConnectionChangeHandle = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddUObject(this, &UPlayerJoinInputSubsystem::HandleDeviceConnectionChange);
 	if (!FSlateApplication::IsInitialized()) return;
 	InputProcessor = MakeShared<FPlayerJoinInputProcessor>(this);
@@ -104,6 +105,7 @@ void UPlayerJoinInputSubsystem::Deinitialize()
 	ConnectionChangeHandle = FDelegateHandle();
 	if (FSlateApplication::IsInitialized() && InputProcessor.IsValid()) FSlateApplication::Get().UnregisterInputPreProcessor(InputProcessor);
 	InputProcessor.Reset();
+	DisconnectedDeviceOwners.Reset();
 	bInputEnabled = false;
 	bLandingPageActive = true;
 	
@@ -131,21 +133,48 @@ void UPlayerJoinInputSubsystem::AssociateConnectedDevices() const
 
 void UPlayerJoinInputSubsystem::HandleDeviceConnectionChange(const EInputDeviceConnectionState ConnectionState, const FPlatformUserId PlatformUserId, const FInputDeviceId InputDeviceId) const
 {
-	if (!bInputEnabled) return;
+	if (!InputDeviceId.IsValid()) return;
 	const UGameInstance* GI = GetGameInstance();
 	if (!GI) return;
 	if (ConnectionState == EInputDeviceConnectionState::Disconnected)
 	{
-		if (UPlayerProfileSubsystem* Profiles = GI->GetSubsystem<UPlayerProfileSubsystem>()) Profiles->HandleInputDeviceDisconnected(InputDeviceId);
-		RestoreLandingPageIfNeeded();
+		// Main-menu disconnects retain their existing onboarding behaviour. During
+		// gameplay, however, the local player and pawn must remain alive while the
+		// physical device is absent.
+		if (bInputEnabled)
+		{
+			if (UPlayerProfileSubsystem* Profiles = GI->GetSubsystem<UPlayerProfileSubsystem>()) Profiles->HandleInputDeviceDisconnected(InputDeviceId);
+			RestoreLandingPageIfNeeded();
+		}
+		else if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+		{
+			if (const FLocalPlayerSessionRecord* Record = Directory->FindPlayerForDevice(InputDeviceId); Record && IsValid(Record->LocalPlayer.Get()))
+			{
+				DisconnectedDeviceOwners.Add(InputDeviceId, Record->LocalPlayer);
+				Directory->RemoveInputDevice(InputDeviceId);
+			}
+		}
 		return;
 	}
 	if (ConnectionState == EInputDeviceConnectionState::Connected)
 	{
-		if (DeviceJoinPolicy == ELocalDeviceJoinPolicy::OnePlayerPerDevice) return;
-		if (ULocalPlayer* Player = GI->FindLocalPlayerFromPlatformUserId(PlatformUserId))
+		// Platform-user assignment is not an ownership signal: its ordering can
+		// differ from the order in which devices joined this session. It is only
+		// updated here as the routing mechanism required by Unreal's input stack.
+		if (const TWeakObjectPtr<ULocalPlayer>* PreviousOwner = DisconnectedDeviceOwners.Find(InputDeviceId); PreviousOwner && PreviousOwner->IsValid())
 		{
-			if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>()) Directory->AssociateInputDevice(Player, InputDeviceId);
+			ULocalPlayer* Player = PreviousOwner->Get();
+			DisconnectedDeviceOwners.Remove(InputDeviceId);
+			if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+			{
+				if (const FPlatformUserId TargetUserId = Player->GetPlatformUserId(); TargetUserId.IsValid())
+				{
+					IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
+					const FPlatformUserId CurrentUserId = Mapper.GetUserForInputDevice(InputDeviceId);
+					if (CurrentUserId != TargetUserId) Mapper.Internal_ChangeInputDeviceUserMapping(InputDeviceId, TargetUserId, CurrentUserId);
+				}
+				Directory->AssociateInputDevice(Player, InputDeviceId);
+			}
 		}
 	}
 }

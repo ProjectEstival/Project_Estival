@@ -31,6 +31,8 @@ public:
 	FLandingPageEvent OnReturnToLandingPage;
 	void SetInputEnabled(bool bEnabled);
 	bool IsInputEnabled() const { return bInputEnabled; }
+	UFUNCTION(BlueprintPure, Category = "Players|Input")
+	bool HasAssignedProfiles() const;
 	UFUNCTION(BlueprintCallable, Category = "Players|Input")
 	void SetDeviceJoinPolicy(const ELocalDeviceJoinPolicy Policy) { DeviceJoinPolicy = Policy; }
 	
@@ -45,11 +47,12 @@ private:
 	mutable bool bLandingPageActive = true;
 	bool HandleKeyDown(const FKeyEvent& Event) const;
 	void AssociateConnectedDevices() const;
-	bool HasAssignedProfiles() const;
 	bool ShouldBlockUnassignedKeyboardInput() const;
 	void RestoreLandingPageIfNeeded() const;
 	int32 MaxLocalPlayers = 4;
 	ELocalDeviceJoinPolicy DeviceJoinPolicy = ELocalDeviceJoinPolicy::OnePlayerPerDevice;
 	FDelegateHandle ConnectionChangeHandle;
+	// Device IDs are the session's ownership key. Keep the owner across a disconnect so reconnecting hardware can be routed back to the same player without relying on the platform-user join order.
+	mutable TMap<FInputDeviceId, TWeakObjectPtr<ULocalPlayer>> DisconnectedDeviceOwners;
 	void HandleDeviceConnectionChange(EInputDeviceConnectionState ConnectionState, FPlatformUserId PlatformUserId, FInputDeviceId InputDeviceId) const;
 };

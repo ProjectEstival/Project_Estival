@@ -19,14 +19,23 @@ AGenerator::AGenerator() {
 }
 
 void AGenerator::Generate() {
-	TryGenerate();
+	TryGenerate(PreviewFloor);
 }
 
-bool AGenerator::TryGenerate(){
+UProfile* AGenerator::GetProfileForFloor(int32 Floor) const {
+	if (FloorProfile.IsEmpty()) {
+		return nullptr;
+	}
+	const int32 Index = FMath::Clamp(Floor -1,0, FloorProfile.Num() -1);
+	return FloorProfile[Index];
+}
+
+bool AGenerator::TryGenerate(int32 Floor){
 	Clear();
 
+	Profile = GetProfileForFloor(Floor);
 	if (!Profile || !Profile->RoomTable) {
-		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: no Profile or RoomTable set"));
+		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: no Profile or RoomTable for floor %d"), Floor);
 		return false;
 	}
 
@@ -40,7 +49,7 @@ bool AGenerator::TryGenerate(){
 	//Board
 	const FGrid Grid(Profile->GridSize, Profile->CellSize);
 	
-	Random.Initialize(bUseFixedSeed ? FixedSeed : FMath::Rand());
+	Random.Initialize(bUseFixedSeed ? FixedSeed + Floor: FMath::Rand());
 
 	//Solve until playable
 	FWave Wave;
@@ -132,8 +141,9 @@ TSubclassOf<AActor> AGenerator::PickVariant(const FRoomModule& Module) {
 	return Module.ActorVariants[Random::PickWeightedIndex(Weights, Random)].ActorClass;
 }
 
+#pragma region IMPLEMENTATIONS
 void AGenerator::BuildFloor_Implementation(int32 Floor) {
-	const bool bGenerated = TryGenerate();
+	const bool bGenerated = TryGenerate(Floor);
 	if (!bGenerated) {
 		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: floor %d failed to generate"), Floor);
 	}
@@ -146,6 +156,11 @@ void AGenerator::BuildFloor_Implementation(int32 Floor) {
 		GameMode->FloorReady(PartyStart, Boss);
 	}
 }
+
+UFMODEvent* AGenerator::GetFloorMusic_Implementation() const {
+	return Profile? Profile->Music.Get(): nullptr;
+}
+#pragma endregion IMPLEMENTATIONS
 
 void AGenerator::Clear() {
 	for (AActor* Room : SpawnedRooms) {

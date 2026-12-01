@@ -95,7 +95,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Music")
 	TObjectPtr<UFMODEvent> BossMusicEvent;
 	
-	UFUNCTION(Exec)
+	UFUNCTION(BlueprintCallable, Exec)
 	void BossDefeated();
 
 	virtual void BeginPlay() override;

@@ -27,7 +27,6 @@ void AMainMenuHUD::BeginPlay()
     PlayerProfileSubsystem->OnPlayerDisconnected.AddDynamic(this, &AMainMenuHUD::HandlePlayerDisconnected);
     PlayerProfileSubsystem->OnProfileReleased.AddDynamic(this, &AMainMenuHUD::HandleProfileReleased);
     
-    PlayerProfileSubsystem->RequireProfileForFirstPlayer(FirstPlayer);
 }
 void AMainMenuHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
@@ -101,9 +100,6 @@ void AMainMenuHUD::HandleProfileSelectionCancelled(ULocalPlayer* LocalPlayer)
             ActivePopup->CloseCardOptions();
             return;
         }
-        
-        // Never close onboarding popup for the mandatory player
-        if (PlayerProfileSubsystem->IsMandatoryProfilePlayer(LocalPlayer)) return;
         
         ActivePopup->OnProfileSelected.RemoveDynamic(this, &AMainMenuHUD::HandleProfileSelected);
         ActivePopup->OnProfileSelectionCancelled.RemoveDynamic(this, &AMainMenuHUD::HandleProfileSelectionCancelled);

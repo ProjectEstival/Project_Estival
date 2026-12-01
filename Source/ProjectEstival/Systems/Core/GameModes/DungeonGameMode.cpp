@@ -180,10 +180,9 @@ void ADungeonGameMode::FloorReady(const FTransform& PartyStart, AEstivalBaseChar
 	
 	if (UAudioManager* AudioManager = GetGameInstance()->GetSubsystem<UAudioManager>())
 	{
-		if (BossMusicEvent)
-		{
-			AudioManager->PlayMusic(ExploreMusicEvent);
-		}
+		UFMODEvent* FloorMusic = LevelManager? ILevelManager::Execute_GetFloorMusic(LevelManager) : nullptr;
+		if (!FloorMusic) FloorMusic = ExploreMusicEvent;
+		if (!FloorMusic) AudioManager->PlayMusic(FloorMusic);
 	}
 }
 

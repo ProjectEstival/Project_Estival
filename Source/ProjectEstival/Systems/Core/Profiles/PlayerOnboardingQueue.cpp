@@ -2,15 +2,6 @@
 
 #include "Engine/LocalPlayer.h"
 
-void UPlayerOnboardingQueue::SetMandatoryPlayer(ULocalPlayer* LocalPlayer)
-{
-	MandatoryPlayer = LocalPlayer;
-}
-bool UPlayerOnboardingQueue::IsMandatoryPlayer(const ULocalPlayer* LocalPlayer) const
-{
-	return IsValid(LocalPlayer) && MandatoryPlayer.Get() == LocalPlayer;
-}
-
 void UPlayerOnboardingQueue::Enqueue(ULocalPlayer* LocalPlayer)
 {
 	if (!IsValid(LocalPlayer) || PendingPlayers.Contains(LocalPlayer) || CurrentPlayer == LocalPlayer) return;
@@ -34,7 +25,6 @@ void UPlayerOnboardingQueue::RemovePlayer(ULocalPlayer* LocalPlayer)
 	if (!IsValid(LocalPlayer)) return;
 	PendingPlayers.RemoveAll([LocalPlayer](const TObjectPtr<ULocalPlayer>& Player) { return Player.Get() == LocalPlayer; });
 	if (CurrentPlayer == LocalPlayer) CurrentPlayer = nullptr;
-	if (MandatoryPlayer.Get() == LocalPlayer) MandatoryPlayer.Reset();
 	AdvanceIfIdle();
 }
 void UPlayerOnboardingQueue::Continue()

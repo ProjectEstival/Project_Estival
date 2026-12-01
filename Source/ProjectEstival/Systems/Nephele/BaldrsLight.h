@@ -40,6 +40,10 @@ public:
 	TArray<APlayerBase*> GetPlayersInLight();
 	TArray<APlayerBase*> GetPlayersOutsideLight();
 	
+	// Corruption Toggle
+	static bool bApplyCorruptionDamage;
+	static void ToggleCorruptionDamage(bool bEnabled);
+	
 	// Light settings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Baldr's Light", meta = (ClampMin = "0.0"))
 	float LightRadius = 400.0f;

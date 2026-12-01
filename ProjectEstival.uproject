@@ -39,7 +39,7 @@
 		},
 		{
 			"Name": "GamepadMiddleware",
-			"Enabled": true,
+			"Enabled": false,
 			"SupportedTargetPlatforms": [
 				"Win64"
 			]

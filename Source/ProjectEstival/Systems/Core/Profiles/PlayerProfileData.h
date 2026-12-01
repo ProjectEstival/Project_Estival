@@ -17,33 +17,19 @@ struct FProfileSummary
 	FString ProfileName;
 };
 
-// Upgrade level
+// Upgrade levels, keyed by id
 USTRUCT(BlueprintType)
-struct FProfileUpgradeData
+struct FUpgradeLevels
 {
 	GENERATED_BODY()
-	
-	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
-	FName UpgradeId = NAME_None;
-	
-	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
-	bool bUnlocked = false;
-	
-	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
-	int32 UpgradeLevel = 0;
-};
 
-// Class level
-USTRUCT(BlueprintType)
-struct FClassProgressionData
-{
-	GENERATED_BODY()
-	
+	// Ability's upgrade id -> level
 	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
-	FName ClassId = NAME_None;
-	
+	TMap<FName, int32> Abilities;
+
+	// Paragon stat upgrade row name -> rank
 	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
-	TArray<FProfileUpgradeData> Upgrades;
+	TMap<FName, int32> Stats;
 };
 
 // Profile level
@@ -58,9 +44,14 @@ struct FPlayerProfileData
 	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
 	FString ProfileName;
 	
+	// Upgrades every hero of this profile shares
 	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
-	TArray<FClassProgressionData> ClassProgressions;
-	
+	FUpgradeLevels SharedUpgrades;
+
+	// Upgrades per hero, keyed by the hero's loadout progression id
+	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
+	TMap<FName, FUpgradeLevels> HeroUpgrades;
+
 	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite)
 	int32 UnspentFragments = 0;
 };

@@ -45,6 +45,7 @@ private:
 	TSharedPtr<class FPlayerJoinInputProcessor> InputProcessor;
 	bool bInputEnabled = false;
 	mutable bool bLandingPageActive = true;
+	bool bSessionStartedInMainMenu = false;
 	bool HandleKeyDown(const FKeyEvent& Event) const;
 	void AssociateConnectedDevices() const;
 	bool ShouldBlockUnassignedKeyboardInput() const;

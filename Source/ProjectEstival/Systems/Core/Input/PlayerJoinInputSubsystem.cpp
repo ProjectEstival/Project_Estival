@@ -12,6 +12,8 @@
 #include "UI/HUDs/HUDBase.h"
 #include "InputCoreTypes.h"
 #include "ProjectEstival.h"
+#include "GameFramework/GameModeBase.h"
+#include "Systems/Core/GameModes/MainMenuGameMode.h"
 
 namespace
 {
@@ -99,8 +101,21 @@ void UPlayerJoinInputSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	
+	const UWorld* World = GetGameInstance()->GetWorld();
+	const AGameModeBase* GameMode = World ? World->GetAuthGameMode() : nullptr;
+	
+	bSessionStartedInMainMenu = IsValid(GameMode) && GameMode->IsA<AMainMenuGameMode>();
+	
+	if (!bSessionStartedInMainMenu)
+	{
+		UE_LOG(LogProjectEstival, Log, TEXT("[InputIdentity] Input preprocessor disabled: not a MainMenu session"));
+		return;
+	}
+	
 	ConnectionChangeHandle = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddUObject(this, &UPlayerJoinInputSubsystem::HandleDeviceConnectionChange);
+	
 	if (!FSlateApplication::IsInitialized()) return;
+	
 	InputProcessor = MakeShared<FPlayerJoinInputProcessor>(this);
 	FSlateApplication::Get().RegisterInputPreProcessor(InputProcessor);
 }
@@ -122,12 +137,16 @@ void UPlayerJoinInputSubsystem::Deinitialize()
 
 void UPlayerJoinInputSubsystem::SetInputEnabled(const bool bEnabled)
 {
+	if (!bSessionStartedInMainMenu) return;
+	
 	bInputEnabled = bEnabled;
 	if (bInputEnabled) AssociateConnectedDevices();
 }
 
 void UPlayerJoinInputSubsystem::AssociateConnectedDevices() const
 {
+	if (!bSessionStartedInMainMenu) return;
+	
 	const UGameInstance* GI = GetGameInstance();
 	ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
 	if (!GI || !Directory) return;
@@ -141,6 +160,8 @@ void UPlayerJoinInputSubsystem::AssociateConnectedDevices() const
 
 void UPlayerJoinInputSubsystem::HandleDeviceConnectionChange(const EInputDeviceConnectionState ConnectionState, const FPlatformUserId PlatformUserId, const FInputDeviceId InputDeviceId) const
 {
+	if (!bSessionStartedInMainMenu) return;
+	
 	if (!InputDeviceId.IsValid()) return;
 	const UGameInstance* GI = GetGameInstance();
 	if (!GI) return;
@@ -206,6 +227,8 @@ void UPlayerJoinInputSubsystem::HandleDeviceConnectionChange(const EInputDeviceC
 
 bool UPlayerJoinInputSubsystem::HasAssignedProfiles() const
 {
+	if (!bSessionStartedInMainMenu) return false;
+	
 	const UGameInstance* GI = GetGameInstance();
 	const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
 	if (!GI || !Directory) return false;
@@ -219,6 +242,8 @@ bool UPlayerJoinInputSubsystem::HasAssignedProfiles() const
 
 bool UPlayerJoinInputSubsystem::ShouldBlockUnassignedKeyboardInput() const
 {
+	if (!bSessionStartedInMainMenu) return false;
+	
 	if (bInputEnabled) return false;
 	const FInputDeviceId DefaultInputDevice = IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
 	if (!DefaultInputDevice.IsValid()) return false;
@@ -230,6 +255,8 @@ bool UPlayerJoinInputSubsystem::ShouldBlockUnassignedKeyboardInput() const
 
 void UPlayerJoinInputSubsystem::RestoreLandingPageIfNeeded() const
 {
+	if (!bSessionStartedInMainMenu) return;
+	
 	if (!bLandingPageActive && !HasAssignedProfiles())
 	{
 		bLandingPageActive = true;
@@ -239,6 +266,8 @@ void UPlayerJoinInputSubsystem::RestoreLandingPageIfNeeded() const
 
 bool UPlayerJoinInputSubsystem::HandleKeyDown(const FKeyEvent& Event) const
 {
+	if (!bSessionStartedInMainMenu) return false;
+	
 	const UGameInstance* GI = GetGameInstance();
 	if (!GI) return false;
 	const bool bIsKeyboardDevice = Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
@@ -283,6 +312,8 @@ bool UPlayerJoinInputSubsystem::HandleKeyDown(const FKeyEvent& Event) const
 
 bool UPlayerJoinInputSubsystem::ShouldBlockInputForModal(const FInputDeviceId InputDeviceId) const
 {
+	if (!bSessionStartedInMainMenu) return false;
+	
 	const APlayerController* ModalOwner = AHUDBase::GetTopmostModalOwner(GetWorld());
 	if (!IsValid(ModalOwner)) return false;
 	const UGameInstance* GI = GetGameInstance();
@@ -294,11 +325,15 @@ bool UPlayerJoinInputSubsystem::ShouldBlockInputForModal(const FInputDeviceId In
 
 void UPlayerJoinInputSubsystem::HandleJoinKeyForBlockedModal(const FInputDeviceId InputDeviceId) const
 {
+	if (!bSessionStartedInMainMenu) return;
+	
 	if (bInputEnabled) (void)JoinDevice(InputDeviceId);
 }
 
 bool UPlayerJoinInputSubsystem::JoinDevice(const FInputDeviceId InputDeviceId) const
 {
+	if (!bSessionStartedInMainMenu) return false;
+	
 	UGameInstance* GI = GetGameInstance();
 	if (!bInputEnabled || !GI || !InputDeviceId.IsValid()) return false;
 	UE_LOG(LogProjectEstival, Log, TEXT("[InputIdentity] JoinDevice begin deviceHash=%u localPlayers=%d"), GetTypeHash(InputDeviceId), GI->GetNumLocalPlayers());

@@ -54,5 +54,9 @@ private:
 	FDelegateHandle ConnectionChangeHandle;
 	// Device IDs are the session's ownership key. Keep the owner across a disconnect so reconnecting hardware can be routed back to the same player without relying on the platform-user join order.
 	mutable TMap<FInputDeviceId, TWeakObjectPtr<ULocalPlayer>> DisconnectedDeviceOwners;
+	// Some platform backends issue a new input-device ID when hardware reconnects. Keep the platform-user association as a fallback for that case.
+	mutable TMap<FPlatformUserId, TWeakObjectPtr<ULocalPlayer>> DisconnectedPlatformUserOwners;
+	// The mapper's first-free-user result changes after devices are removed. Preserve each device's selected platform-user slot for this game-instance session.
+	mutable TMap<FInputDeviceId, FPlatformUserId> DevicePlatformUsers;
 	void HandleDeviceConnectionChange(EInputDeviceConnectionState ConnectionState, FPlatformUserId PlatformUserId, FInputDeviceId InputDeviceId) const;
 };

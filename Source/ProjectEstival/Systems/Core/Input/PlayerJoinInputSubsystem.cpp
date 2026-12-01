@@ -1,10 +1,12 @@
 #include "Systems/Core/Input/PlayerJoinInputSubsystem.h"
 
 #include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
-#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
+#include "Systems/Core/GameModes/MainMenuGameMode.h"
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/IInputProcessor.h"
+#include "GameFramework/GameModeBase.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/Engine.h"
@@ -12,8 +14,6 @@
 #include "UI/HUDs/HUDBase.h"
 #include "InputCoreTypes.h"
 #include "ProjectEstival.h"
-#include "GameFramework/GameModeBase.h"
-#include "Systems/Core/GameModes/MainMenuGameMode.h"
 
 namespace
 {
@@ -101,16 +101,23 @@ void UPlayerJoinInputSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	
-	const UWorld* World = GetGameInstance()->GetWorld();
-	const AGameModeBase* GameMode = World ? World->GetAuthGameMode() : nullptr;
+	GameModeInitializedHandle = FGameModeEvents::OnGameModeInitializedEvent().AddUObject(this, &UPlayerJoinInputSubsystem::HandleGameModeInitialized);
+}
+void UPlayerJoinInputSubsystem::HandleGameModeInitialized(AGameModeBase* GameMode)
+{
+	const UGameInstance* GI = GetGameInstance();
 	
-	bSessionStartedInMainMenu = IsValid(GameMode) && GameMode->IsA<AMainMenuGameMode>();
+	if (!IsValid(GI) || !IsValid(GameMode)) return;
+	if (GameMode->GetWorld() != GI->GetWorld()) return;
 	
-	if (!bSessionStartedInMainMenu)
-	{
-		UE_LOG(LogProjectEstival, Log, TEXT("[InputIdentity] Input preprocessor disabled: not a MainMenu session"));
-		return;
-	}
+	FGameModeEvents::OnGameModeInitializedEvent().Remove(GameModeInitializedHandle);
+	GameModeInitializedHandle.Reset();
+	
+	bSessionStartedInMainMenu = GameMode->IsA<AMainMenuGameMode>();
+	
+	UE_LOG(LogProjectEstival, Log, TEXT("[InputIdentity] GameModeInitialized GameMode=%s MainMenuSession=%s"), *GetNameSafe(GameMode), bSessionStartedInMainMenu ? TEXT("true") : TEXT("false"));
+	
+	if (!bSessionStartedInMainMenu) return;
 	
 	ConnectionChangeHandle = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddUObject(this, &UPlayerJoinInputSubsystem::HandleDeviceConnectionChange);
 	
@@ -122,15 +129,26 @@ void UPlayerJoinInputSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UPlayerJoinInputSubsystem::Deinitialize()
 {
+	if (GameModeInitializedHandle.IsValid())
+	{
+		FGameModeEvents::OnGameModeInitializedEvent().Remove(GameModeInitializedHandle);
+		GameModeInitializedHandle.Reset();
+	}
+	
 	if (ConnectionChangeHandle.IsValid()) IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().Remove(ConnectionChangeHandle);
+	
 	ConnectionChangeHandle = FDelegateHandle();
+	
 	if (FSlateApplication::IsInitialized() && InputProcessor.IsValid()) FSlateApplication::Get().UnregisterInputPreProcessor(InputProcessor);
+	
 	InputProcessor.Reset();
 	DisconnectedDeviceOwners.Reset();
 	DisconnectedPlatformUserOwners.Reset();
 	DevicePlatformUsers.Reset();
+	
 	bInputEnabled = false;
 	bLandingPageActive = true;
+	bSessionStartedInMainMenu = false;
 	
 	Super::Deinitialize();
 }

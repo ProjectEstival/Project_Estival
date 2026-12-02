@@ -46,6 +46,8 @@ void AEnemyBaseCharacter::Dead()
 
 void AEnemyBaseCharacter::OnAcquired_Implementation()
 {
+	this->OnDeath.AddUniqueDynamic(this, &AEnemyBaseCharacter::DeathAnim);
+	
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
 		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
@@ -53,12 +55,12 @@ void AEnemyBaseCharacter::OnAcquired_Implementation()
 			AnimInstance->OnPlayMontageNotifyBegin.AddUniqueDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
 		}
 	}
+
+	this->GetResources()->Fill(HealthTag);
 	
-	//TODO: reset HP
-	
-	if (AEnemyAIController* AIController = Cast<AEnemyAIController>(GetController()))
+	if (AEnemyAIController* EnemyCont = Cast<AEnemyAIController>(GetController()))
 	{
-		AIController->PoolAcquired();
+		EnemyCont->PoolAcquired();
 	}
 }
 

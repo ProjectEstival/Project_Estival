@@ -27,6 +27,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "AI Animaions")
 	UAnimMontage* DeathMontage;
 	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "AI Resources")
+	FGameplayTag HealthTag;
+	
 	virtual void BeginPlay() override;
 	
 	UFUNCTION()

@@ -75,11 +75,11 @@ void AEnemyAIController::OnTargetSensorForgot(AActor* Actor)
 // Checks Dist to see what player to chase first
 void AEnemyAIController::DistCheck()
 {
+	if (Players.IsEmpty()) return;
+	
 	// forget a target that died
 	if (PlayerRef && !PlayerRef->IsAlive()) PlayerRef = nullptr; 
 	
-	if (Players.IsEmpty()) return;
-
 	APawn* ControlledPawn = GetPawn();
 	
 	if (!ControlledPawn) return;
@@ -170,13 +170,13 @@ void AEnemyAIController::PoolAcquired()
 	Players.Empty();
 	PlayerRef = nullptr;
 	
-	AEnemyBaseCharacter* Pawn = Cast<AEnemyBaseCharacter>(GetPawn());
+	AEnemyBaseCharacter* EnemyPawn = Cast<AEnemyBaseCharacter>(GetPawn());
 	
-	if (!Pawn) return;
+	if (!EnemyPawn) return;
 	
 	Initialize();
 	
-	if (AEnemyBaseCharacter* EnemyChar = Cast<AEnemyBaseCharacter>(Pawn))
+	if (AEnemyBaseCharacter* EnemyChar = Cast<AEnemyBaseCharacter>(EnemyPawn))
 	{
 		EnemyChar->OnTakeAnyDamage.AddUniqueDynamic(this, &AEnemyAIController::Damaged);
 		

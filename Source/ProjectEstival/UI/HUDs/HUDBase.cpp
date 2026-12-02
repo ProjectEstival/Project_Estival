@@ -294,7 +294,7 @@ void AHUDBase::ApplyInputMode(UWidget* FocusWidget, const EManagedUIInputMode In
 	switch (InputMode)
 	{
 		case EManagedUIInputMode::GameOnly:
-			PC->SetInputMode(FInputModeGameOnly());
+			PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
 			break;
 		case EManagedUIInputMode::GameAndUI:
 		{

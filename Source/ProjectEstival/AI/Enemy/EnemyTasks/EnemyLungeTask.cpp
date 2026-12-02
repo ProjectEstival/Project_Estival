@@ -23,7 +23,7 @@ EStateTreeRunStatus FEnemyLungeTask::EnterState(FStateTreeExecutionContext& Cont
 		const FVector DirNorm = Dir / Dist;
 		InstanceData.Enemy->SetActorRotation(DirNorm.Rotation());
 		
-		InstanceData.TargetLocation = InstanceData.Player->GetActorLocation() - (DirNorm * InstanceData.LungeOffset);;
+		InstanceData.TargetLocation = InstanceData.Player->GetActorLocation() - (DirNorm * InstanceData.LungeOffset);
 	}
 	else
 	{
@@ -49,9 +49,9 @@ EStateTreeRunStatus FEnemyLungeTask::Tick(FStateTreeExecutionContext& Context, c
 	
 		FVector NewLocation = FMath::Lerp(InstanceData.StartingLocation, InstanceData.TargetLocation, Alpha);
 		NewLocation.Z = InstanceData.Enemy->GetActorLocation().Z;
-	
-		InstanceData.Enemy->SetActorLocation(NewLocation, false);
-	
+		
+		InstanceData.Enemy->SetActorLocation(NewLocation, true);
+		
 		if (Alpha >= 1.0f)
 		{
 			InstanceData.Enemy->TryActivateAbility(InstanceData.AbilityTag);

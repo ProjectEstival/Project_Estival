@@ -9,7 +9,6 @@
 #include "Systems/Core/Audio/AudioManager.h"
 #include "Systems/Core/Characters/PlayerBase.h"
 #include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
-#include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "Systems/Dimitris/CurrencySubsystem.h"
 #include "Systems/Maria/Pooling System/ActorPoolSubsystem.h"
 #include "Systems/Mike/Combat/TeamAttitudeSolver.h"
@@ -286,19 +285,14 @@ void ADungeonGameMode::OnBossDied()
 void ADungeonGameMode::AwardFragments(const int32 Amount) const
 {
 	if (Amount <= 0) return;
-
-	const UPlayerProfileSubsystem* Profiles = UGameInstance::GetSubsystem<UPlayerProfileSubsystem>(GetGameInstance());
-	if (!Profiles) return;
+	
+	UCurrencySubsystem* Currency = UGameInstance::GetSubsystem<UCurrencySubsystem>(GetGameInstance());
+	if (!Currency) return;
 
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		ULocalPlayer* LocalPlayer = It->Get() ? It->Get()->GetLocalPlayer() : nullptr;
-		UPlayerProfileSaveGame* Save = Profiles->GetProfile(LocalPlayer);
-		
-		if (!Save) continue;
-
-		Save->Profile.UnspentFragments += Amount;
-		Profiles->SaveProfile(LocalPlayer);
+		Currency->AddCurrency(LocalPlayer, ECurrencyStorage::Permanent, Amount);
 	}
 }
 

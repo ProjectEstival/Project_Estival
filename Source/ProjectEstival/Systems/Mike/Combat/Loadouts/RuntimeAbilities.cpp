@@ -22,7 +22,7 @@ void UAbilityActivation::Start(ULoadoutComponent* InLoadout, const FGameplayTag 
 	if (UStatisticsComponent* Stats = Loadout->GetStats()) Stats->AddModifierSet(Ability->ActiveModifiers, this);
 	PlayMontage(AttackSpeed);
 
-	UAbilityEffect::ExecuteAll(Ability->Effects, Loadout->MakeContext(Ability, this));
+	UAbilityEffect::ExecuteAll(Ability->Effects, Loadout->MakeContext(Slot, Ability, this));
 
 	if (!bActive) return;
 

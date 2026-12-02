@@ -40,6 +40,10 @@ public:
 	TArray<APlayerBase*> GetPlayersInLight();
 	TArray<APlayerBase*> GetPlayersOutsideLight();
 	
+	// Corruption Toggle
+	static bool bApplyCorruptionDamage;
+	static void ToggleCorruptionDamage(bool bEnabled);
+	
 	// Light settings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Baldr's Light", meta = (ClampMin = "0.0"))
 	float LightRadius = 400.0f;
@@ -76,6 +80,8 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Baldr's Light|Movement", meta = (ClampMin = "0.0"))
 	float CosmeticMovementResponseSpeed = 4.0f;
+	
+	FVector CalculatePlayersBarycenter() const;
 	
 	// Events
 	UPROPERTY(BlueprintAssignable, Category = "Baldr's Light|Events")
@@ -159,7 +165,6 @@ private:
 	UPROPERTY()
 	TArray<FBaldrsLightPlayerState> PlayerStates;
 	TArray<APlayerBase*> GetPlayers() const;
-	FVector CalculatePlayersBarycenter() const;
 	void UpdatePlayerStates(float DeltaTime);
 	
 	void UpdateSpotlight() const;

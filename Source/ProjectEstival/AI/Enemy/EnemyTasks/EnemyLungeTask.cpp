@@ -41,20 +41,27 @@ EStateTreeRunStatus FEnemyLungeTask::Tick(FStateTreeExecutionContext& Context, c
 	
 	if (InstanceData.DashDuration <= KINDA_SMALL_NUMBER) return EStateTreeRunStatus::Failed;
 	
-	InstanceData.ElapsedTime += DeltaTime;
-	
-	float Alpha = FMath::Clamp(InstanceData.ElapsedTime / InstanceData.DashDuration, 0.0f, 1.0f);
-	
-	FVector NewLocation = FMath::Lerp(InstanceData.StartingLocation, InstanceData.TargetLocation, Alpha);
-	NewLocation.Z = InstanceData.Enemy->GetActorLocation().Z;
-	
-	InstanceData.Enemy->SetActorLocation(NewLocation, false);
-	
-	if (Alpha >= 1.0f)
+	if (InstanceData.WaitTime <= 0.0f)
 	{
-		InstanceData.Enemy->TryActivateAbility(InstanceData.AbilityTag);
-		
-		return EStateTreeRunStatus::Succeeded;
+		InstanceData.ElapsedTime += DeltaTime;
+	
+		float Alpha = FMath::Clamp(InstanceData.ElapsedTime / InstanceData.DashDuration, 0.0f, 1.0f);
+	
+		FVector NewLocation = FMath::Lerp(InstanceData.StartingLocation, InstanceData.TargetLocation, Alpha);
+		NewLocation.Z = InstanceData.Enemy->GetActorLocation().Z;
+	
+		InstanceData.Enemy->SetActorLocation(NewLocation, false);
+	
+		if (Alpha >= 1.0f)
+		{
+			InstanceData.Enemy->TryActivateAbility(InstanceData.AbilityTag);
+			
+			return EStateTreeRunStatus::Succeeded;
+		}
+	}
+	else
+	{
+		InstanceData.WaitTime -= DeltaTime;
 	}
 
 	return EStateTreeRunStatus::Running;

@@ -28,6 +28,9 @@ struct FEnemyLungeTaskInstanceData
 	UPROPERTY(EditAnywhere, Category = "Parameter")
 	float DashDuration = 0.7f;
 	
+	UPROPERTY(EditAnywhere, Category = "Parameter")
+	float WaitTime = 0.0f;
+	
 	UPROPERTY()
 	FVector TargetLocation = FVector::ZeroVector;
 	
@@ -49,7 +52,5 @@ struct FEnemyLungeTask : public FStateTreeTaskCommonBase
 protected:
 
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
-	
 	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
-	
 };

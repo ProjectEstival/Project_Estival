@@ -5,8 +5,21 @@
 #include "Systems/Core/Characters/PlayerBase.h"
 #include "UObject/ConstructorHelpers.h"
 #include "GameFramework/Character.h"
+#include "HAL/IConsoleManager.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+
+static FAutoConsoleCommand ToggleCorruptionDamageCommand(
+	TEXT("ToggleCorruptionDamage"),
+	TEXT("Toggle corruption damage. Usage: ToggleCorruptionDamage 0/1"),
+	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+	{
+		if (Args.Num() < 1) return;
+		const bool bEnabled = Args[0].ToBool();
+		ABaldrsLight::ToggleCorruptionDamage(bEnabled);
+	})
+);
+bool ABaldrsLight::bApplyCorruptionDamage = true;
 
 ABaldrsLight::ABaldrsLight()
 {
@@ -106,12 +119,11 @@ TArray<APlayerBase*> ABaldrsLight::GetPlayersInLight()
 	for (const FBaldrsLightPlayerState& State : PlayerStates)
 	{
 		APlayerBase* Player = State.Player;
-		if (Player) continue;
+		if (!IsValid(Player)) continue;
 		if (State.bInsideLight) PlayersInLight.Add(Player);
 	}
 	return PlayersInLight;
 }
-
 TArray<APlayerBase*> ABaldrsLight::GetPlayersOutsideLight()
 {
 	TArray<APlayerBase*> PlayersOutsideLight;
@@ -131,7 +143,7 @@ FVector ABaldrsLight::CalculatePlayersBarycenter() const
 	int32 Count = 0;
 	for (const APlayerBase* Player : GetPlayers())
 	{
-		if (!IsValid(Player)) continue;
+		if (!IsValid(Player) || !Player->IsAlive()) continue;
 		Sum += Player->GetActorLocation();
 		++Count;
 	}
@@ -251,7 +263,7 @@ void ABaldrsLight::UpdateCorruption(FBaldrsLightPlayerState& State, const float 
 	if (State.CorruptionTier != CurrentTier) BroadcastCorruptionTierChanges(State, CurrentTier);
 	
 	// Skip damage if no corruption
-	if (CurrentTier == 0)
+	if (!bApplyCorruptionDamage || CurrentTier == 0)
 	{
 		State.DamageIntervalTimer = 0.0f;
 		return;
@@ -285,6 +297,11 @@ void ABaldrsLight::BroadcastCorruptionTierChanges(FBaldrsLightPlayerState& State
 		PlayerCured(State.Player);
 		OnPlayerCured.Broadcast(State.Player);
 	}
+}
+void ABaldrsLight::ToggleCorruptionDamage(const bool bEnabled)
+{
+	UE_LOG(LogTemp, Warning, TEXT("Corruption toggled"));
+	bApplyCorruptionDamage = bEnabled;
 }
 
 // Event implementations

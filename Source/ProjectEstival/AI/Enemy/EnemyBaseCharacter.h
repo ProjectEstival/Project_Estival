@@ -5,13 +5,14 @@
 #include "CoreMinimal.h"
 #include "Systems/Core/Characters/CharacterBase.h"
 #include "Animation/AnimNotifies/AnimNotify.h"
+#include "Systems/Maria/Pooling System/Poolable.h"
 #include "EnemyBaseCharacter.generated.h"
 
 class UStateTree;
 class UAnimMontage;
 
 UCLASS()
-class PROJECTESTIVAL_API AEnemyBaseCharacter : public AEstivalBaseCharacter
+class PROJECTESTIVAL_API AEnemyBaseCharacter : public AEstivalBaseCharacter, public IPoolable
 {
 	GENERATED_BODY()
 	
@@ -33,6 +34,9 @@ public:
 	
 	UFUNCTION()
 	void DeathAnim();
+	
+	virtual void OnAcquired_Implementation() override;
+	virtual void OnReleased_Implementation() override;
 
 private:
 	

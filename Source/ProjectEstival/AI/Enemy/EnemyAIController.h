@@ -46,6 +46,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AI Team")
 	FGenericTeamId TeamID = 1;
 	
+	void PoolAcquired();
+	
+	void PoolReleased();
+	
 protected:
 	
 	virtual void BeginPlay() override;

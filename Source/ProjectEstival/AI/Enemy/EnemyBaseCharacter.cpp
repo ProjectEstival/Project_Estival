@@ -1,18 +1,20 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "AI/Enemy/EnemyBaseCharacter.h"
+#include "EnemyAIController.h"
+#include "Systems/Maria/Pooling System/ActorPoolSubsystem.h"
 
 void AEnemyBaseCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
-	this->OnDeath.AddDynamic(this, &AEnemyBaseCharacter::DeathAnim);
+	this->OnDeath.AddUniqueDynamic(this, &AEnemyBaseCharacter::DeathAnim);
 	
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
 		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
 		{
-			AnimInstance->OnPlayMontageNotifyBegin.AddDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
+			AnimInstance->OnPlayMontageNotifyBegin.AddUniqueDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
 		}
 	}
 }
@@ -36,5 +38,44 @@ void AEnemyBaseCharacter::Dead()
 {
 	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 5.0f, FColor::Red, TEXT("DEAD"));
 	
-	this->Destroy();
+	if (UActorPoolSubsystem* Pool = GetWorld()->GetSubsystem<UActorPoolSubsystem>())
+	{
+		Pool->ReleaseActor(this);
+	}
+}
+
+void AEnemyBaseCharacter::OnAcquired_Implementation()
+{
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
+		{
+			AnimInstance->OnPlayMontageNotifyBegin.AddUniqueDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
+		}
+	}
+	
+	//TODO: reset HP
+	
+	if (AEnemyAIController* AIController = Cast<AEnemyAIController>(GetController()))
+	{
+		AIController->PoolAcquired();
+	}
+}
+
+void AEnemyBaseCharacter::OnReleased_Implementation()
+{
+	GetWorldTimerManager().ClearAllTimersForObject(this);
+	
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
+		{
+			AnimInstance->OnPlayMontageNotifyBegin.RemoveDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
+		}
+	}
+	
+	if (AEnemyAIController* AIController = Cast<AEnemyAIController>(GetController()))
+	{
+		AIController->PoolReleased();
+	}
 }

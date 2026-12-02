@@ -26,8 +26,8 @@ void AEnemyAIController::Initialize()
 {
 	if (AIPerceptionComp)
 	{
-		AIPerceptionComp->OnTargetPerceptionUpdated.AddDynamic(this, &AEnemyAIController::OnTargetSensorUpdated);
-		AIPerceptionComp->OnTargetPerceptionForgotten.AddDynamic(this, &AEnemyAIController::OnTargetSensorForgot);
+		AIPerceptionComp->OnTargetPerceptionUpdated.AddUniqueDynamic(this, &AEnemyAIController::OnTargetSensorUpdated);
+		AIPerceptionComp->OnTargetPerceptionForgotten.AddUniqueDynamic(this, &AEnemyAIController::OnTargetSensorForgot);
 	}
 	
 	GetWorld()->GetTimerManager().SetTimer(CheckDistanceTimerHandle, this, &AEnemyAIController::DistCheck, CheckDistTimer, true);
@@ -133,7 +133,7 @@ void AEnemyAIController::OnPossess(APawn* InPawn)
 	
 	if (AEnemyBaseCharacter* EnemyChar = Cast<AEnemyBaseCharacter>(InPawn))
 	{
-		EnemyChar->OnTakeAnyDamage.AddDynamic(this, &AEnemyAIController::Damaged);
+		EnemyChar->OnTakeAnyDamage.AddUniqueDynamic(this, &AEnemyAIController::Damaged);
 		
 		if (StateTree && EnemyChar->StateTreeAsset)
 		{
@@ -163,6 +163,45 @@ void AEnemyAIController::OnUnPossess()
 	
 	// enemies never get a second pawn, so remove this controller too
 	SetLifeSpan(0.1f);
+}
+
+void AEnemyAIController::PoolAcquired()
+{
+	Players.Empty();
+	PlayerRef = nullptr;
+	
+	AEnemyBaseCharacter* Pawn = Cast<AEnemyBaseCharacter>(GetPawn());
+	
+	if (!Pawn) return;
+	
+	Initialize();
+	
+	if (AEnemyBaseCharacter* EnemyChar = Cast<AEnemyBaseCharacter>(Pawn))
+	{
+		EnemyChar->OnTakeAnyDamage.AddUniqueDynamic(this, &AEnemyAIController::Damaged);
+		
+		if (StateTree && EnemyChar->StateTreeAsset)
+		{
+			StateTree->StopLogic(TEXT("Possessed enemy changed"));
+			StateTree->SetStateTree(EnemyChar->StateTreeAsset);
+			StateTree->StartLogic();
+		}
+	}
+}
+
+void AEnemyAIController::PoolReleased()
+{
+	GetWorldTimerManager().ClearTimer(CheckDistanceTimerHandle);
+	
+	if (APawn* ControlledPawn = GetPawn())
+	{
+		if (AEnemyBaseCharacter* EnemyChar = Cast<AEnemyBaseCharacter>(ControlledPawn))
+		{
+			EnemyChar->OnTakeAnyDamage.RemoveDynamic(this, &AEnemyAIController::Damaged);
+		}
+	}
+	
+	if (StateTree) StateTree->StopLogic(TEXT("Dead Pawn"));
 }
 
 // Changes State if damaged

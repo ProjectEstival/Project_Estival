@@ -24,11 +24,8 @@ EStateTreeRunStatus FEnemyUseAbility::Tick(FStateTreeExecutionContext& Context, 
 	
 	if (!IsValid(InstanceData.Enemy)) return EStateTreeRunStatus::Failed;
 	
-	if (InstanceData.TimeToEnd <= 0.0f)
-	{
-		return EStateTreeRunStatus::Succeeded;
-	}
-
+	if (InstanceData.TimeToEnd <= 0.0f) return EStateTreeRunStatus::Succeeded;
+	
 	InstanceData.TimeToEnd -= DeltaTime;
 	
 	return EStateTreeRunStatus::Running;

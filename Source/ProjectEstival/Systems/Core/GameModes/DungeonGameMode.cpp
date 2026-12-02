@@ -9,7 +9,6 @@
 #include "Systems/Core/Audio/AudioManager.h"
 #include "Systems/Core/Characters/PlayerBase.h"
 #include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
-#include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "Systems/Dimitris/CurrencySubsystem.h"
 #include "Systems/Maria/Pooling System/ActorPoolSubsystem.h"
 #include "Systems/Mike/Combat/TeamAttitudeSolver.h"

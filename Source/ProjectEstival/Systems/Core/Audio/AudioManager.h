@@ -202,6 +202,10 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category="Audio|Listener")
 	bool SetAudioListener(APlayerController* PlayerController, USceneComponent* ListenerComponent);
+
+	// The shared camera owns this anchor. While registered, individual pawn calls use it too.
+	void RegisterSharedAudioListener(USceneComponent* ListenerComponent);
+	void UnregisterSharedAudioListener(USceneComponent* ListenerComponent);
 	/**
 	 * Resets the specified audio listener's position to its default.
 	 * @param PlayerController APLayerController: Pointer to the player controller who owns the listener.
@@ -226,6 +230,9 @@ public:
 #pragma endregion
 	
 private:
+	UPROPERTY(Transient)
+	TWeakObjectPtr<USceneComponent> SharedListenerComponent;
+
 #pragma region Helper Methods
 	static bool SetBusVolume(const FString& BusPath, float Volume);
 	static float GetBusVolume(const FString& BusPath);

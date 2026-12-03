@@ -49,6 +49,12 @@ private:
 	bool bSessionStartedInMainMenu = false;
 	FDelegateHandle GameModeInitializedHandle;
 	void HandleGameModeInitialized(AGameModeBase* GameMode);
+	void ResetControllerLightColors() const;
+
+#if WITH_EDITOR
+	FDelegateHandle EndPIEHandle;
+	void HandleEndPIE(bool bIsSimulating) const;
+#endif
 	
 	bool HandleKeyDown(const FKeyEvent& Event) const;
 	void AssociateConnectedDevices() const;

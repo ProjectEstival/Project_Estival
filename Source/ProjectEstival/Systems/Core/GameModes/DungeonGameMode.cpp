@@ -129,20 +129,13 @@ void ADungeonGameMode::SpawnParty()
 		APlayerController* PlayerController = LocalPlayer ? LocalPlayer->GetPlayerController(GetWorld()) : nullptr;
 		const FLocalPlayerSessionRecord* Record = PartySubsystem ? PartySubsystem->FindPlayer(LocalPlayer) : nullptr;
 		
-		// Log the assignment before spawning or possessing a pawn.
-		LogPlayerInputAssignment(TEXT("BeforeSpawn"), LocalPlayer, PlayerController, PlayerController ? PlayerController->GetPawn() : nullptr, Record);
-		
 		APlayerBase* Hero = PlayerController ? Cast<APlayerBase>(PlayerController->GetPawn()) : nullptr;
 		if (!Hero && IsValid(PlayerController))
 		{
 			const TSubclassOf<APlayerBase> HeroClass = ChoosePlayerHero(PlayerController);
 			const float Offset = (PlayerIndex - (OrderedPlayers.Num() - 1) / 2.f) * PartySpacing;
 			Hero = HeroClass ? GetWorld()->SpawnActor<APlayerBase>(HeroClass, Start.GetLocation() + Right * Offset, Start.Rotator(), Params) : nullptr;
-			if (Hero)
-			{
-				PlayerController->Possess(Hero);
-				UE_LOG(LogProjectEstival, Log, TEXT("[PartyIdentity] Spawned missing player pawn player=%s controller=%s heroClass=%s"), *GetNameSafe(LocalPlayer), *GetNameSafe(PlayerController), *GetNameSafe(Hero->GetClass()));
-			}
+			if (Hero) PlayerController->Possess(Hero);
 		}
 		if (Hero)
 		{
@@ -150,10 +143,6 @@ void ADungeonGameMode::SpawnParty()
 			{
 				if (const FPartySlot* Slot = PartySubsystem->FindSlot(LocalPlayer)) PartySubsystem->SetActivePawn(Slot->SlotIndex, Hero);
 			}
-			
-			LogPlayerInputAssignment(TEXT("AfterPossess"), LocalPlayer, PlayerController, Hero, Record);
-			
-			UE_LOG(LogProjectEstival, Log, TEXT("[PartyIdentity] partyIndex=%d localPlayerIndex=%d player=%s platformUserHash=%u colorSlot=%d devices=%d controller=%s pawn=%s heroClass=%s"), Party.Num(), LocalPlayer ? LocalPlayer->GetLocalPlayerIndex() : INDEX_NONE, *GetNameSafe(LocalPlayer), Record ? GetTypeHash(Record->PlatformUserId) : 0u, Record ? Record->PlayerColorSlot : INDEX_NONE, Record ? Record->InputDevices.Num() : 0, *GetNameSafe(PlayerController), *GetNameSafe(Hero), *GetNameSafe(Hero->GetClass()));
 			Party.Add(Hero);
 		}
 	}
@@ -174,33 +163,13 @@ void ADungeonGameMode::SpawnParty()
 	}
 }
 
-void ADungeonGameMode::LogPlayerInputAssignment(const TCHAR* Stage, ULocalPlayer* LocalPlayer, APlayerController* PlayerController, APawn* Pawn, const FLocalPlayerSessionRecord* Record)
+bool ADungeonGameMode::PlayerCanRestart_Implementation(APlayerController* Player)
 {
-    IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
+	// Gamepad-only party: player 0 is the idle menu host, so no hero.
+	const UPartySubsystem* PartySubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr;
+	if (const bool bFromMenu = PartySubsystem && PartySubsystem->GetSlots().ContainsByPredicate([](const FPartySlot& Slot){ return Slot.ProfileId.IsValid(); }); bFromMenu && Player && !PartySubsystem->FindSlot(Player->GetLocalPlayer())) return false;
 	
-    const FPlatformUserId LocalPlatformUser = LocalPlayer ? LocalPlayer->GetPlatformUserId() : FPlatformUserId();
-	
-    const FPlatformUserId ControllerPlatformUser = PlayerController ? PlayerController->GetPlatformUserId() : FPlatformUserId();
-	
-    UE_LOG(LogProjectEstival, Warning, TEXT("[InputAssignment][%s] Player=%s LocalPlayerIndex=%d LocalPlatformUserHash=%u ControllerPlatformUserHash=%u Controller=%s Pawn=%s SavedPlatformUserHash=%u SavedDeviceCount=%d"), Stage, *GetNameSafe(LocalPlayer), LocalPlayer ? LocalPlayer->GetLocalPlayerIndex() : INDEX_NONE, GetTypeHash(LocalPlatformUser), GetTypeHash(ControllerPlatformUser), *GetNameSafe(PlayerController), *GetNameSafe(Pawn), Record ? GetTypeHash(Record->PlatformUserId) : 0u, Record ? Record->InputDevices.Num() : 0);
-	
-    if (!LocalPlayer) return;
-	
-    // Devices the engine currently maps to this LocalPlayer's platform user.
-    TArray<FInputDeviceId> DevicesForUser;
-    Mapper.GetAllInputDevicesForUser(LocalPlatformUser, DevicesForUser);
-	
-    const FInputDeviceId PrimaryDevice = Mapper.GetPrimaryInputDeviceForUser(LocalPlatformUser);
-	
-    UE_LOG(LogProjectEstival, Warning, TEXT("[InputAssignment][%s] Player=%s PrimaryDeviceHash=%u DevicesForUser=%d"), Stage, *GetNameSafe(LocalPlayer), GetTypeHash(PrimaryDevice), DevicesForUser.Num());
-	
-    for (const FInputDeviceId DeviceId : DevicesForUser)
-    {
-        const FPlatformUserId MappedUser = Mapper.GetUserForInputDevice(DeviceId);
-        UGameInstance* GI = LocalPlayer->GetGameInstance();
-        ULocalPlayer* EngineAssignedPlayer = GI ? GI->FindLocalPlayerFromDeviceId(DeviceId) : nullptr;
-        UE_LOG(LogProjectEstival, Warning, TEXT("[InputAssignment][%s] DeviceHash=%u MappedUserHash=%u EngineAssignedPlayer=%s ExpectedPlayer=%s"), Stage, GetTypeHash(DeviceId), GetTypeHash(MappedUser), *GetNameSafe(EngineAssignedPlayer), *GetNameSafe(LocalPlayer));
-    }
+	return Super::PlayerCanRestart_Implementation(Player);
 }
 
 void ADungeonGameMode::RequestFloor()

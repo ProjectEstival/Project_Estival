@@ -100,23 +100,18 @@ void UPlayerProfileSubsystem::HandleInputDeviceDisconnected(const FInputDeviceId
 	}
 }
 
-void UPlayerProfileSubsystem::CompactPlayersAfterDisconnect(ULocalPlayer* DisconnectedPlayer)
+void UPlayerProfileSubsystem::CompactPlayersAfterDisconnect(ULocalPlayer* LeavingPlayer)
 {
 	UGameInstance* GI = GetGameInstance();
-	UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
-	if (!GI || !Directory || !IsValid(DisconnectedPlayer)) return;
-	if (UPartySubsystem* Party = GI->GetSubsystem<UPartySubsystem>()) Party->ReleaseMenuPlayer(DisconnectedPlayer);
-	const TArray<ULocalPlayer*> LocalPlayers = GI->GetLocalPlayers();
-	// Keep one local player alive for shared HUD/widgets. A later player can be
-	// removed normally; slot compaction above keeps logical data together.
-	if (LocalPlayers.Num() > 1 && LocalPlayers.Contains(DisconnectedPlayer))
-	{
-		ULocalPlayer* PlayerToRemove = DisconnectedPlayer == LocalPlayers[0] ? LocalPlayers.Last() : DisconnectedPlayer;
-		Directory->UnregisterPlayer(PlayerToRemove);
-		TemporaryPlayers.Remove(PlayerToRemove);
-		if (OnboardingQueue) OnboardingQueue->RemovePlayer(PlayerToRemove);
-		GI->RemoveLocalPlayer(PlayerToRemove);
-	}
+	UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	if (!Party || !IsValid(LeavingPlayer)) return;
+	
+	Party->ReleaseMenuPlayer(LeavingPlayer); // slot, device, profile go; later slots move up
+	TemporaryPlayers.Remove(LeavingPlayer);
+	if (OnboardingQueue) OnboardingQueue->RemovePlayer(LeavingPlayer);
+	
+	// Player 0 hosts the menu and owns the keyboard: keep it, idle.
+	if (LeavingPlayer != GI->GetLocalPlayerByIndex(0)) GI->RemoveLocalPlayer(LeavingPlayer);
 }
 bool UPlayerProfileSubsystem::HandleCancelInput(const FInputDeviceId InputDeviceId) const
 {

@@ -125,7 +125,7 @@ private:
 	FDelegateHandle SpawnHandle;
 
 	void SpawnParty();
-	static void LogPlayerInputAssignment(const TCHAR* Stage, ULocalPlayer* LocalPlayer, APlayerController* PlayerController, APawn* Pawn, const FLocalPlayerSessionRecord* Record);
+	virtual bool PlayerCanRestart_Implementation(APlayerController* Player) override;
 	void RequestFloor();
 	void RollFloorModifiers();
 	void ApplyFloorModifiers(AEstivalBaseCharacter* Character);

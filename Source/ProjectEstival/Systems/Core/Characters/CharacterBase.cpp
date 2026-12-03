@@ -48,11 +48,7 @@ void AEstivalBaseCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 	
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
-	if (!Input) return;
-	const APlayerController* OwningController = Cast<APlayerController>(GetController());
-	const ULocalPlayer* OwningLocalPlayer = OwningController ? OwningController->GetLocalPlayer() : nullptr;
-	UE_LOG(LogProjectEstival, Log, TEXT("[InputIdentity] CharacterSetupInput pawn=%s controller=%s localPlayer=%s localPlayerIndex=%d inputComponent=%s moveAction=%s"), *GetNameSafe(this), *GetNameSafe(OwningController), *GetNameSafe(OwningLocalPlayer), OwningLocalPlayer ? OwningLocalPlayer->GetLocalPlayerIndex() : INDEX_NONE, *GetNameSafe(PlayerInputComponent), *GetNameSafe(MoveAction));
-	
+	if (!Input) return;	
 	if (MoveAction)
 	{
 		Input->BindActionValueLambda(MoveAction, ETriggerEvent::Triggered, [this](const FInputActionValue& Value)
@@ -92,9 +88,6 @@ void AEstivalBaseCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 void AEstivalBaseCharacter::DoMove(float AxisX, float AxisY)
 {
 	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
-	const ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
-	UE_LOG(LogProjectEstival, Log, TEXT("[InputIdentity] DoMove pawn=%s controller=%s localPlayer=%s localPlayerIndex=%d axis=(%.3f,%.3f)"), *GetNameSafe(this), *GetNameSafe(PlayerController), *GetNameSafe(LocalPlayer), LocalPlayer ? LocalPlayer->GetLocalPlayerIndex() : INDEX_NONE, AxisX, AxisY);
-
 	if (!CanMove()) return;
 	
 	AddMovementInput(InputToWorld(FVector2D(AxisX, AxisY)));

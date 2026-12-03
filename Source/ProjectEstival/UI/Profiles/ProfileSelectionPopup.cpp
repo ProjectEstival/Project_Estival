@@ -57,7 +57,11 @@ void UProfileSelectionPopup::SetTargetLocalPlayer(ULocalPlayer* LocalPlayer)
 	bPendingInitialFocus = false;
 	
 	RebuildProfileCards();
-	if (IsValid(LocalPlayer)) Title->SetText(FText::Format(FText::FromString("Player {0}"), FText::AsNumber(LocalPlayer->GetLocalPlayerIndex())));
+	if (IsValid(LocalPlayer))
+	{
+		const UPartySubsystem* Party = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr;
+		if (IsValid(Party)) Title->SetText(FText::Format(FText::FromString("Player {0}"), FText::AsNumber(Party->FindSlot(LocalPlayer)->SlotIndex + 1)));
+	}
 	bPendingInitialFocus = true;
 }
 
@@ -71,7 +75,7 @@ void UProfileSelectionPopup::RebuildProfileCards()
 	}
 	ProfileScrollBox->ClearChildren();
 	SpawnedCards.Reset();
-
+	
 	const UGameInstance* GameInstance = GetGameInstance();
 	const UPlayerProfileSubsystem* ProfileSubsystem = GameInstance ? GameInstance->GetSubsystem<UPlayerProfileSubsystem>() : nullptr;
 	if (!ProfileSubsystem) return;

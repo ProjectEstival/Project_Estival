@@ -111,7 +111,7 @@ bool UPartySubsystem::ClaimDevice(const FInputDeviceId DeviceId, ULocalPlayer*& 
 	int32 SlotIndex = INDEX_NONE;
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
-		if (Slots[Index].State == EPartySlotState::Unclaimed)
+		if (!Slots[Index].LocalPlayer.IsValid())
 		{
 			SlotIndex = Index;
 			break;
@@ -122,7 +122,8 @@ bool UPartySubsystem::ClaimDevice(const FInputDeviceId DeviceId, ULocalPlayer*& 
 	UGameInstance* GI = GetGameInstance();
 	if (!GI) return false;
 	ULocalPlayer* LocalPlayer = nullptr;
-	// The first local player is a permanent shared-UI anchor. The first device of any kind claims that anchor; later devices create new local players.
+	// Slate sends keyboard & mouse as Slate user 0, which is player 0.
+	if (DeviceId == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice()) LocalPlayer = GI->GetLocalPlayerByIndex(0);
 	if (const FPartySlot* TargetSlot = FindSlot(SlotIndex); TargetSlot && TargetSlot->LocalPlayer.IsValid() && !TargetSlot->bHasInputDevice) LocalPlayer = TargetSlot->LocalPlayer.Get();
 	if (!IsValid(LocalPlayer))
 	{
@@ -166,6 +167,8 @@ bool UPartySubsystem::ClaimDevice(const FInputDeviceId DeviceId, ULocalPlayer*& 
 void UPartySubsystem::ReleaseMenuPlayer(ULocalPlayer* LocalPlayer)
 {
 	const int32 RemovedIndex = FindSlotIndex(LocalPlayer);
+	LocalPlayer->GetPlayerController(GetWorld())->ResetControllerLightColor();
+	UnregisterPlayer(LocalPlayer);
 	if (RemovedIndex == INDEX_NONE) return;
 	
 	for (int32 Index = RemovedIndex; Index < Slots.Num() - 1; ++Index)
@@ -219,14 +222,7 @@ void UPartySubsystem::RegisterPlayer(ULocalPlayer* LocalPlayer)
 	Record.SlateUser = LocalPlayer->GetSlateUser();
 	Record.PlayerController = LocalPlayer->GetPlayerController(GetWorld());
 
-	int32 SlotIndex = FindSlotIndex(LocalPlayer);
-	if (SlotIndex == INDEX_NONE)
-	{
-		for (int32 Index = 0; Index < Slots.Num(); ++Index)
-		{
-			if (!Slots[Index].LocalPlayer.IsValid()) { SlotIndex = Index; break; }
-		}
-	}
+	const int32 SlotIndex = FindSlotIndex(LocalPlayer);
 	if (FPartySlot* Slot = FindSlot(SlotIndex))
 	{
 		Slot->LocalPlayer = LocalPlayer;
@@ -249,12 +245,9 @@ void UPartySubsystem::UnregisterPlayer(ULocalPlayer* LocalPlayer)
 	Players.Remove(LocalPlayer);
 	if (FPartySlot* Slot = FindSlot(SlotIndex))
 	{
-		Slot->LocalPlayer = nullptr;
-		Slot->PlayerController = nullptr;
-		Slot->SlateUser.Reset();
-		Slot->bHasInputDevice = false;
-		Slot->InputDeviceId = FInputDeviceId();
-		Slot->State = EPartySlotState::Unclaimed;
+		*Slot = FPartySlot();
+		Slot->SlotIndex = SlotIndex;
+		RefreshSlotColor(SlotIndex);
 	}
 }
 

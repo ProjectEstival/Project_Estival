@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameModeHelpers.h"
 #include "GameFramework/GameModeBase.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "DungeonGameMode.generated.h"
 
 class UFMODEvent;
@@ -124,6 +125,7 @@ private:
 	FDelegateHandle SpawnHandle;
 
 	void SpawnParty();
+	static void LogPlayerInputAssignment(const TCHAR* Stage, ULocalPlayer* LocalPlayer, APlayerController* PlayerController, APawn* Pawn, const FLocalPlayerSessionRecord* Record);
 	void RequestFloor();
 	void RollFloorModifiers();
 	void ApplyFloorModifiers(AEstivalBaseCharacter* Character);

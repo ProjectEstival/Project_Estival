@@ -8,12 +8,13 @@
 #include "Systems/Core/EstivalGameInstance.h"
 #include "Systems/Core/Audio/AudioManager.h"
 #include "Systems/Core/Characters/PlayerBase.h"
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "Systems/Dimitris/CurrencySubsystem.h"
 #include "Systems/Maria/Pooling System/ActorPoolSubsystem.h"
 #include "Systems/Mike/Combat/TeamAttitudeSolver.h"
 #include "Systems/Mike/Stats/StatisticsComponent.h"
+#include "ProjectEstival.h"
 
 
 class UAudioManager;
@@ -89,9 +90,9 @@ TSubclassOf<APlayerBase> ADungeonGameMode::ChoosePlayerHero_Implementation(APlay
 
 	if (const UGameInstance* GI = GetGameInstance())
 	{
-		if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+		if (UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>())
 		{
-			if (const TSubclassOf<APlayerBase> SelectedHero = Directory->PlayerToSelectedCharacter(Player)) return SelectedHero;
+			if (const TSubclassOf<APlayerBase> SelectedHero = Directory->GetSelectedCharacterForPlayer(Player)) return SelectedHero;
 		}
 	}
 
@@ -100,15 +101,63 @@ TSubclassOf<APlayerBase> ADungeonGameMode::ChoosePlayerHero_Implementation(APlay
 
 void ADungeonGameMode::SpawnParty()
 {
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	Party.Reset();
+	const UGameInstance* GI = GetGameInstance();
+	TArray<ULocalPlayer*> OrderedPlayers;
+	UPartySubsystem* PartySubsystem = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	bool bHasOnboardedPlayers = false;
+	if (PartySubsystem)
 	{
-		const APlayerController* PlayerController = It->Get();
-		if (APlayerBase* Hero = PlayerController ? Cast<APlayerBase>(PlayerController->GetPawn()) : nullptr) Party.Add(Hero);
+		for (const FPartySlot& Slot : PartySubsystem->GetSlots())
+		{
+			if (Slot.ProfileId.IsValid() && IsValid(Slot.LocalPlayer.Get()))
+			{
+				bHasOnboardedPlayers = true;
+				OrderedPlayers.Add(Slot.LocalPlayer.Get());
+			}
+		}
 	}
-	
+	// Test maps intentionally remain usable without the menu. In that case the
+	// engine's local-player/controller order is the complete source of truth.
+	if (!bHasOnboardedPlayers) OrderedPlayers = GI ? GI->GetLocalPlayers() : TArray<ULocalPlayer*>();
 	const FTransform Start = GetPlayerStartTransform();
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	const FVector Right = Start.GetRotation().GetRightVector();
+	for (int32 PlayerIndex = 0; PlayerIndex < OrderedPlayers.Num(); ++PlayerIndex)
+	{
+		ULocalPlayer* LocalPlayer = OrderedPlayers[PlayerIndex];
+		APlayerController* PlayerController = LocalPlayer ? LocalPlayer->GetPlayerController(GetWorld()) : nullptr;
+		const FLocalPlayerSessionRecord* Record = PartySubsystem ? PartySubsystem->FindPlayer(LocalPlayer) : nullptr;
+		
+		// Log the assignment before spawning or possessing a pawn.
+		LogPlayerInputAssignment(TEXT("BeforeSpawn"), LocalPlayer, PlayerController, PlayerController ? PlayerController->GetPawn() : nullptr, Record);
+		
+		APlayerBase* Hero = PlayerController ? Cast<APlayerBase>(PlayerController->GetPawn()) : nullptr;
+		if (!Hero && IsValid(PlayerController))
+		{
+			const TSubclassOf<APlayerBase> HeroClass = ChoosePlayerHero(PlayerController);
+			const float Offset = (PlayerIndex - (OrderedPlayers.Num() - 1) / 2.f) * PartySpacing;
+			Hero = HeroClass ? GetWorld()->SpawnActor<APlayerBase>(HeroClass, Start.GetLocation() + Right * Offset, Start.Rotator(), Params) : nullptr;
+			if (Hero)
+			{
+				PlayerController->Possess(Hero);
+				UE_LOG(LogProjectEstival, Log, TEXT("[PartyIdentity] Spawned missing player pawn player=%s controller=%s heroClass=%s"), *GetNameSafe(LocalPlayer), *GetNameSafe(PlayerController), *GetNameSafe(Hero->GetClass()));
+			}
+		}
+		if (Hero)
+		{
+			if (PartySubsystem && bHasOnboardedPlayers)
+			{
+				if (const FPartySlot* Slot = PartySubsystem->FindSlot(LocalPlayer)) PartySubsystem->SetActivePawn(Slot->SlotIndex, Hero);
+			}
+			
+			LogPlayerInputAssignment(TEXT("AfterPossess"), LocalPlayer, PlayerController, Hero, Record);
+			
+			UE_LOG(LogProjectEstival, Log, TEXT("[PartyIdentity] partyIndex=%d localPlayerIndex=%d player=%s platformUserHash=%u colorSlot=%d devices=%d controller=%s pawn=%s heroClass=%s"), Party.Num(), LocalPlayer ? LocalPlayer->GetLocalPlayerIndex() : INDEX_NONE, *GetNameSafe(LocalPlayer), Record ? GetTypeHash(Record->PlatformUserId) : 0u, Record ? Record->PlayerColorSlot : INDEX_NONE, Record ? Record->InputDevices.Num() : 0, *GetNameSafe(PlayerController), *GetNameSafe(Hero), *GetNameSafe(Hero->GetClass()));
+			Party.Add(Hero);
+		}
+	}
 
 	while (Party.Num() < PartySize)
 	{
@@ -124,6 +173,35 @@ void ADungeonGameMode::SpawnParty()
 	{
 		Member->OnDeath.AddDynamic(this, &ADungeonGameMode::OnPartyMemberDied);
 	}
+}
+
+void ADungeonGameMode::LogPlayerInputAssignment(const TCHAR* Stage, ULocalPlayer* LocalPlayer, APlayerController* PlayerController, APawn* Pawn, const FLocalPlayerSessionRecord* Record)
+{
+    IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
+	
+    const FPlatformUserId LocalPlatformUser = LocalPlayer ? LocalPlayer->GetPlatformUserId() : FPlatformUserId();
+	
+    const FPlatformUserId ControllerPlatformUser = PlayerController ? PlayerController->GetPlatformUserId() : FPlatformUserId();
+	
+    UE_LOG(LogProjectEstival, Warning, TEXT("[InputAssignment][%s] Player=%s LocalPlayerIndex=%d LocalPlatformUserHash=%u ControllerPlatformUserHash=%u Controller=%s Pawn=%s SavedPlatformUserHash=%u SavedDeviceCount=%d"), Stage, *GetNameSafe(LocalPlayer), LocalPlayer ? LocalPlayer->GetLocalPlayerIndex() : INDEX_NONE, GetTypeHash(LocalPlatformUser), GetTypeHash(ControllerPlatformUser), *GetNameSafe(PlayerController), *GetNameSafe(Pawn), Record ? GetTypeHash(Record->PlatformUserId) : 0u, Record ? Record->InputDevices.Num() : 0);
+	
+    if (!LocalPlayer) return;
+	
+    // Devices the engine currently maps to this LocalPlayer's platform user.
+    TArray<FInputDeviceId> DevicesForUser;
+    Mapper.GetAllInputDevicesForUser(LocalPlatformUser, DevicesForUser);
+	
+    const FInputDeviceId PrimaryDevice = Mapper.GetPrimaryInputDeviceForUser(LocalPlatformUser);
+	
+    UE_LOG(LogProjectEstival, Warning, TEXT("[InputAssignment][%s] Player=%s PrimaryDeviceHash=%u DevicesForUser=%d"), Stage, *GetNameSafe(LocalPlayer), GetTypeHash(PrimaryDevice), DevicesForUser.Num());
+	
+    for (const FInputDeviceId DeviceId : DevicesForUser)
+    {
+        const FPlatformUserId MappedUser = Mapper.GetUserForInputDevice(DeviceId);
+        UGameInstance* GI = LocalPlayer->GetGameInstance();
+        ULocalPlayer* EngineAssignedPlayer = GI ? GI->FindLocalPlayerFromDeviceId(DeviceId) : nullptr;
+        UE_LOG(LogProjectEstival, Warning, TEXT("[InputAssignment][%s] DeviceHash=%u MappedUserHash=%u EngineAssignedPlayer=%s ExpectedPlayer=%s"), Stage, GetTypeHash(DeviceId), GetTypeHash(MappedUser), *GetNameSafe(EngineAssignedPlayer), *GetNameSafe(LocalPlayer));
+    }
 }
 
 void ADungeonGameMode::RequestFloor()
@@ -407,5 +485,6 @@ TSubclassOf<APlayerBase> ADungeonGameMode::ChooseBotHero() const
 
 FTransform ADungeonGameMode::GetPlayerStartTransform()
 {
-	return FindPlayerStart(GetWorld()->GetFirstPlayerController())->GetActorTransform();
+	if (AActor* PlayerStart = FindPlayerStart(GetWorld()->GetFirstPlayerController())) return PlayerStart->GetActorTransform();
+	return FTransform::Identity;
 }

@@ -1,6 +1,6 @@
 #include "ProfileSelectionPopup.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "UI/Profiles/PlayerProfileCard.h"
@@ -155,7 +155,7 @@ void UProfileSelectionPopup::HandleCardLongPressed(UPlayerProfileCard* Card)
 	{
 		if (APlayerController* PC = TargetLocalPlayer->GetPlayerController(GetWorld()))
 		{
-			if (ULocalPlayerSessionDirectory* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr) Directory->FocusWidget(TargetLocalPlayer, OptionsEntryButton);
+			if (UPartySubsystem* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr) Directory->FocusWidget(TargetLocalPlayer, OptionsEntryButton);
 			else OptionsEntryButton->SetUserFocus(PC);
 		}
 	}
@@ -256,7 +256,7 @@ void UProfileSelectionPopup::HandleOptionsEntryReleased() const
 	if (!IsValid(TargetLocalPlayer) || !IsValid(EditButton)) return;
 	if (APlayerController* PC = TargetLocalPlayer->GetPlayerController(GetWorld()))
 	{
-		if (ULocalPlayerSessionDirectory* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr) Directory->FocusWidget(TargetLocalPlayer, EditButton);
+		if (UPartySubsystem* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr) Directory->FocusWidget(TargetLocalPlayer, EditButton);
 		else EditButton->SetUserFocus(PC);
 	}
 }

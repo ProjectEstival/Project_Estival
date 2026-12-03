@@ -8,6 +8,7 @@
 
 class AGameModeBase;
 class APlayerController;
+class UAudioManager;
 class UCameraComponent;
 class USpringArmComponent;
 class UEstivalOffscreenBlipsWidget;
@@ -38,6 +39,16 @@ protected:
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UCameraComponent> Camera;
+
+	// Listen near the ground focus of the visible scene, independently of camera zoom.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<USceneComponent> SharedAudioListener;
+
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Audio", meta = (Units = "cm"))
+	float AudioListenerHeightOffset = 40.f;
+
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Audio", meta = (ClampMin = "0"))
+	float AudioListenerFollowSpeed = 5.f;
 	
 	// actor to center on. When empty: center of all framed characters.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shared Camera")
@@ -73,6 +84,9 @@ protected:
 	TSubclassOf<UEstivalOffscreenBlipsWidget> OffscreenBlipsWidgetClass;
 
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioManager> AudioManager;
+
 	void UpdateCamera(float DeltaSeconds, bool bSnap);
 	void GatherFramedActors(TArray<AActor*>& OutActors) const;
 	FVector ComputeFocusLocation(const TArray<AActor*>& Actors) const;
@@ -84,6 +98,7 @@ private:
 	void HandlePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
 
 	FDelegateHandle PostLoginHandle;
+	TSet<TWeakObjectPtr<APlayerController>> AudioConfiguredControllers;
 	
 	// the blips widget this camera created, so EndPlay can remove it
 	UPROPERTY()

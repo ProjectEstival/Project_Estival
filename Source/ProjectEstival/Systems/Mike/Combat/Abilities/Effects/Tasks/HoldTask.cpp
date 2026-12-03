@@ -25,6 +25,20 @@ void UHoldTask::OnStart_Implementation()
 		AimIndicator->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 		UpdateIndicator();
 	}
+
+	for (int32 i = 0; i < Tiers.Num() && IsRunning(); ++i)
+	{
+		if (Tiers[i].ReachedEffects.IsEmpty()) continue;
+
+		if (Tiers[i].HoldTime <= 0.f)
+		{
+			ReachTier(i);
+			continue;
+		}
+
+		FTimerHandle ReachTimer;
+		GetWorld()->GetTimerManager().SetTimer(ReachTimer, FTimerDelegate::CreateUObject(this, &UHoldTask::ReachTier, i), Tiers[i].HoldTime, false);
+	}
 }
 
 void UHoldTask::OnInputReleased_Implementation()
@@ -48,18 +62,30 @@ void UHoldTask::Release()
 
 	if (!CommitAbility()) return;
 
-	FAbilityContext ReleaseContext = GetContext();
+	if (Activation) Activation->JumpToSection(Tier->MontageSection);
+
+	ExecuteAll(Tier->Effects, MakeEffectContext());
+	Finish();
+}
+
+void UHoldTask::ReachTier(const int32 TierIndex)
+{
+	if (!IsRunning() || !Tiers.IsValidIndex(TierIndex)) return;
+
+	ExecuteAll(Tiers[TierIndex].ReachedEffects, MakeEffectContext());
+}
+
+FAbilityContext UHoldTask::MakeEffectContext() const
+{
+	FAbilityContext EffectContext = GetContext();
 
 	if (bAimAtLocation)
 	{
-		ReleaseContext.Origin = GetLoadout()->GetAim()->GetAimLocation(MaxAimRange);
-		ReleaseContext.bFollowCaster = false;
+		EffectContext.Origin = GetLoadout()->GetAim()->GetAimLocation(MaxAimRange);
+		EffectContext.bFollowCaster = false;
 	}
 
-	if (Activation) Activation->JumpToSection(Tier->MontageSection);
-
-	ExecuteAll(Tier->Effects, ReleaseContext);
-	Finish();
+	return EffectContext;
 }
 
 void UHoldTask::UpdateIndicator() const

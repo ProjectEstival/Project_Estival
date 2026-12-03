@@ -117,8 +117,7 @@ void ADungeonGameMode::SpawnParty()
 			}
 		}
 	}
-	// Test maps intentionally remain usable without the menu. In that case the
-	// engine's local-player/controller order is the complete source of truth.
+	// Test maps intentionally remain usable without the menu. In that case the engine's local-player/controller order is the complete source of truth.
 	if (!bHasOnboardedPlayers) OrderedPlayers = GI ? GI->GetLocalPlayers() : TArray<ULocalPlayer*>();
 	const FTransform Start = GetPlayerStartTransform();
 	FActorSpawnParameters Params;

@@ -1,12 +1,12 @@
 #include "Systems/Core/Profiles/PartySubsystem.h"
 
-#include "Engine/GameInstance.h"
-#include "Engine/LocalPlayer.h"
-#include "EnhancedInputSubsystems.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
-#include "GameFramework/PlayerController.h"
 #include "Systems/Core/Characters/PlayerBase.h"
+#include "GameFramework/PlayerController.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
 #include "Components/Widget.h"
 
 UPartySubsystem::UPartySubsystem()
@@ -21,6 +21,7 @@ UPartySubsystem::UPartySubsystem()
 void UPartySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	
 	Slots.SetNum(MaxPartySlots);
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
@@ -35,6 +36,7 @@ void UPartySubsystem::Deinitialize()
 	DeviceOwners.Reset();
 	SelectedCharacters.Reset();
 	Slots.Reset();
+	
 	Super::Deinitialize();
 }
 
@@ -63,7 +65,7 @@ const FPartySlot* UPartySubsystem::FindSlot(const ULocalPlayer* LocalPlayer) con
 	return FindSlot(FindSlotIndex(LocalPlayer));
 }
 
-FPartySlot* UPartySubsystem::FindSlot(ULocalPlayer* LocalPlayer)
+FPartySlot* UPartySubsystem::FindSlot(const ULocalPlayer* LocalPlayer)
 {
 	return FindSlot(FindSlotIndex(LocalPlayer));
 }
@@ -105,30 +107,29 @@ bool UPartySubsystem::ClaimDevice(const FInputDeviceId DeviceId, ULocalPlayer*& 
 		OutLocalPlayer = Existing->LocalPlayer.Get();
 		return IsValid(OutLocalPlayer);
 	}
-
+	
 	int32 SlotIndex = INDEX_NONE;
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
-		if (Slots[Index].State == EPartySlotState::Unclaimed) { SlotIndex = Index; break; }
+		if (Slots[Index].State == EPartySlotState::Unclaimed)
+		{
+			SlotIndex = Index;
+			break;
+		}
 	}
 	if (SlotIndex == INDEX_NONE) return false;
-
+	
 	UGameInstance* GI = GetGameInstance();
 	if (!GI) return false;
 	ULocalPlayer* LocalPlayer = nullptr;
-	// The first local player is a permanent shared-UI anchor. The first device
-	// of any kind claims that anchor; later devices create new local players.
-	if (FPartySlot* TargetSlot = FindSlot(SlotIndex); TargetSlot && TargetSlot->LocalPlayer.IsValid() && !TargetSlot->bHasInputDevice)
-	{
-		LocalPlayer = TargetSlot->LocalPlayer.Get();
-	}
+	// The first local player is a permanent shared-UI anchor. The first device of any kind claims that anchor; later devices create new local players.
+	if (const FPartySlot* TargetSlot = FindSlot(SlotIndex); TargetSlot && TargetSlot->LocalPlayer.IsValid() && !TargetSlot->bHasInputDevice) LocalPlayer = TargetSlot->LocalPlayer.Get();
 	if (!IsValid(LocalPlayer))
 	{
 		FString Error;
 		IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
 		FPlatformUserId UserId = Mapper.GetUserForInputDevice(DeviceId);
-		const FPlatformUserId UnpairedUserId = Mapper.GetUserForUnpairedInputDevices();
-		if (!UserId.IsValid() || UserId == UnpairedUserId || IsValid(GI->FindLocalPlayerFromPlatformUserId(UserId)))
+		if (const FPlatformUserId UnpairedUserId = Mapper.GetUserForUnpairedInputDevices(); !UserId.IsValid() || UserId == UnpairedUserId || IsValid(GI->FindLocalPlayerFromPlatformUserId(UserId)))
 		{
 			UserId = Mapper.GetFirstPlatformUserWithNoInputDevice();
 			if (!UserId.IsValid() || IsValid(GI->FindLocalPlayerFromPlatformUserId(UserId))) UserId = Mapper.AllocateNewUserId();
@@ -137,25 +138,18 @@ bool UPartySubsystem::ClaimDevice(const FInputDeviceId DeviceId, ULocalPlayer*& 
 		if (!IsValid(LocalPlayer)) return false;
 	}
 	if (!IsValid(LocalPlayer)) return false;
-
-	// Directory ownership alone is not enough. Unreal routes gamepad events by
-	// platform user, so make the engine mapping agree with the slot owner.
+	
+	// Unreal routes gamepad events by platform user, so make the engine mapping agree with the slot owner.
 	IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
 	const FPlatformUserId TargetUserId = LocalPlayer->GetPlatformUserId();
-	const FPlatformUserId CurrentUserId = Mapper.GetUserForInputDevice(DeviceId);
-	if (TargetUserId.IsValid() && CurrentUserId != TargetUserId && !Mapper.Internal_ChangeInputDeviceUserMapping(DeviceId, TargetUserId, CurrentUserId)) return false;
-
-	// Local-player mapping contexts may have been built before this device was
-	// remapped to its final platform user. Rebuild them now so Enhanced Input's
-	// dispatch path agrees with the platform mapper and PartySubsystem.
-	for (ULocalPlayer* ExistingPlayer : GI->GetLocalPlayers())
+	if (const FPlatformUserId CurrentUserId = Mapper.GetUserForInputDevice(DeviceId); TargetUserId.IsValid() && CurrentUserId != TargetUserId && !Mapper.Internal_ChangeInputDeviceUserMapping(DeviceId, TargetUserId, CurrentUserId)) return false;
+	
+	// Local-player mapping contexts may have been built before this device was remapped to its final platform user. Rebuild them now so Enhanced Input's dispatch path agrees with the platform mapper and PartySubsystem.
+	for (const ULocalPlayer* ExistingPlayer : GI->GetLocalPlayers())
 	{
-		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(ExistingPlayer))
-		{
-			InputSubsystem->RequestRebuildControlMappings();
-		}
+		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(ExistingPlayer)) InputSubsystem->RequestRebuildControlMappings();
 	}
-
+	
 	FPartySlot& Slot = Slots[SlotIndex];
 	Slot.LocalPlayer = LocalPlayer;
 	Slot.PlayerController = LocalPlayer->GetPlayerController(GetWorld());
@@ -171,9 +165,9 @@ bool UPartySubsystem::ClaimDevice(const FInputDeviceId DeviceId, ULocalPlayer*& 
 
 void UPartySubsystem::ReleaseMenuPlayer(ULocalPlayer* LocalPlayer)
 {
-	int32 RemovedIndex = FindSlotIndex(LocalPlayer);
+	const int32 RemovedIndex = FindSlotIndex(LocalPlayer);
 	if (RemovedIndex == INDEX_NONE) return;
-
+	
 	for (int32 Index = RemovedIndex; Index < Slots.Num() - 1; ++Index)
 	{
 		Slots[Index] = Slots[Index + 1];
@@ -184,21 +178,21 @@ void UPartySubsystem::ReleaseMenuPlayer(ULocalPlayer* LocalPlayer)
 			if (FLocalPlayerSessionRecord* Record = Players.Find(Slots[Index].LocalPlayer)) Record->PlayerColorSlot = Index;
 		}
 	}
-
+	
 	FPartySlot& Last = Slots.Last();
 	Last = FPartySlot();
 	Last.SlotIndex = Slots.Num() - 1;
 	Last.State = EPartySlotState::Unclaimed;
 	RefreshSlotColor(Last.SlotIndex);
-
+	
 	if (LocalPlayer) SelectedCharacters.Remove(LocalPlayer);
 	OnPartySlotChanged.Broadcast(RemovedIndex);
 }
 
 void UPartySubsystem::SetPhase(const EPartyPhase NewPhase)
 {
-	Phase = NewPhase;
 	// Suspended slots are intentionally retained in CharacterSelect and Gameplay.
+	Phase = NewPhase;
 }
 
 void UPartySubsystem::SetSelectedCharacter(const int32 SlotIndex, const TSubclassOf<APlayerBase> Character)
@@ -248,7 +242,10 @@ void UPartySubsystem::UnregisterPlayer(ULocalPlayer* LocalPlayer)
 {
 	if (!IsValid(LocalPlayer)) return;
 	const int32 SlotIndex = FindSlotIndex(LocalPlayer);
-	for (auto It = DeviceOwners.CreateIterator(); It; ++It) if (It.Value().Get() == LocalPlayer) It.RemoveCurrent();
+	for (auto It = DeviceOwners.CreateIterator(); It; ++It)
+	{
+		if (It.Value().Get() == LocalPlayer) It.RemoveCurrent();
+	}
 	Players.Remove(LocalPlayer);
 	if (FPartySlot* Slot = FindSlot(SlotIndex))
 	{
@@ -268,7 +265,10 @@ void UPartySubsystem::AssociateInputDevice(ULocalPlayer* LocalPlayer, const FInp
 	if (const TWeakObjectPtr<ULocalPlayer>* PreviousOwner = DeviceOwners.Find(InputDeviceId); PreviousOwner && PreviousOwner->IsValid() && PreviousOwner->Get() != LocalPlayer) RemoveInputDevice(InputDeviceId);
 	FLocalPlayerSessionRecord& Record = Players.FindChecked(LocalPlayer);
 	// A slot owns exactly one device. The old device is deliberately forgotten.
-	for (const FInputDeviceId OldDevice : Record.InputDevices) DeviceOwners.Remove(OldDevice);
+	for (const FInputDeviceId OldDevice : Record.InputDevices)
+	{
+		DeviceOwners.Remove(OldDevice);
+	}
 	Record.InputDevices.Reset();
 	Record.InputDevices.Add(InputDeviceId);
 	DeviceOwners.Add(InputDeviceId, LocalPlayer);
@@ -285,7 +285,11 @@ ULocalPlayer* UPartySubsystem::RemoveInputDevice(const FInputDeviceId InputDevic
 	TWeakObjectPtr<ULocalPlayer> Owner;
 	if (!DeviceOwners.RemoveAndCopyValue(InputDeviceId, Owner) || !Owner.IsValid()) return nullptr;
 	if (FLocalPlayerSessionRecord* Record = Players.Find(Owner)) Record->InputDevices.Remove(InputDeviceId);
-	if (FPartySlot* Slot = FindSlot(Owner.Get())) { Slot->bHasInputDevice = false; Slot->InputDeviceId = FInputDeviceId(); }
+	if (FPartySlot* Slot = FindSlot(Owner.Get()))
+	{
+		Slot->bHasInputDevice = false;
+		Slot->InputDeviceId = FInputDeviceId();
+	}
 	return Owner.Get();
 }
 
@@ -304,8 +308,15 @@ void UPartySubsystem::SetProfile(ULocalPlayer* LocalPlayer, const FGuid& Profile
 			OnLandingPageHidden.Broadcast();
 		}
 		bool bAnyProfile = false;
-		for (const FPartySlot& Other : Slots) bAnyProfile |= Other.ProfileId.IsValid();
-		if (!bAnyProfile && !bLandingPageVisible) { bLandingPageVisible = true; OnLandingPageShown.Broadcast(); }
+		for (const FPartySlot& Other : Slots)
+		{
+			bAnyProfile |= Other.ProfileId.IsValid();
+		}
+		if (!bAnyProfile && !bLandingPageVisible)
+		{
+			bLandingPageVisible = true;
+			OnLandingPageShown.Broadcast();
+		}
 		OnPartySlotChanged.Broadcast(Slot->SlotIndex);
 	}
 }
@@ -322,27 +333,85 @@ void UPartySubsystem::FocusWidget(ULocalPlayer* LocalPlayer, UWidget* Widget)
 {
 	if (!IsValid(LocalPlayer) || !IsValid(Widget)) return;
 	RegisterPlayer(LocalPlayer);
-	if (APlayerController* PC = LocalPlayer->GetPlayerController(GetWorld())) { Widget->SetUserFocus(PC); SetFocusedWidget(LocalPlayer, Widget); }
+	if (APlayerController* PC = LocalPlayer->GetPlayerController(GetWorld()))
+	{
+		Widget->SetUserFocus(PC);
+		SetFocusedWidget(LocalPlayer, Widget);
+	}
 }
 
-const FLocalPlayerSessionRecord* UPartySubsystem::FindPlayer(const ULocalPlayer* LocalPlayer) const { return IsValid(LocalPlayer) ? Players.Find(const_cast<ULocalPlayer*>(LocalPlayer)) : nullptr; }
+const FLocalPlayerSessionRecord* UPartySubsystem::FindPlayer(const ULocalPlayer* LocalPlayer) const
+{
+	return IsValid(LocalPlayer) ? Players.Find(const_cast<ULocalPlayer*>(LocalPlayer)) : nullptr;
+}
 const FLocalPlayerSessionRecord* UPartySubsystem::FindPlayerForDevice(const FInputDeviceId InputDeviceId) const
 {
 	const TWeakObjectPtr<ULocalPlayer>* Owner = DeviceOwners.Find(InputDeviceId);
 	return Owner && Owner->IsValid() ? FindPlayer(Owner->Get()) : nullptr;
 }
-FGuid UPartySubsystem::GetProfileId(const ULocalPlayer* LocalPlayer) const { const FLocalPlayerSessionRecord* Record = FindPlayer(LocalPlayer); return Record ? Record->ProfileId : FGuid(); }
+FGuid UPartySubsystem::GetProfileId(const ULocalPlayer* LocalPlayer) const
+{
+	const FLocalPlayerSessionRecord* Record = FindPlayer(LocalPlayer);
+	return Record ? Record->ProfileId : FGuid();
+}
 int32 UPartySubsystem::GetPlayerColorSlot(const ULocalPlayer* LocalPlayer) const
 {
 	const int32 SlotIndex = FindSlotIndex(LocalPlayer);
 	const FPartySlot* Slot = FindSlot(SlotIndex);
 	return Slot && Slot->State != EPartySlotState::Unclaimed ? SlotIndex : INDEX_NONE;
 }
-FLinearColor UPartySubsystem::GetPlayerColor(const ULocalPlayer* LocalPlayer) const { return GetPlayerColorForSlot(GetPlayerColorSlot(LocalPlayer)); }
-FLinearColor UPartySubsystem::GetPlayerColorForSlot(const int32 Slot) const { const FLinearColor* Color = PlayerSlotColors.Find(Slot); return Color ? *Color : FLinearColor::White; }
-int32 UPartySubsystem::FindAvailableColorSlot() const { for (int32 Index = 0; Index < MaxPartySlots; ++Index) if (FindSlot(Index)->State == EPartySlotState::Unclaimed) return Index; return INDEX_NONE; }
-int32 UPartySubsystem::GetNextAvailableColorSlot(const TSet<int32>& ExcludedSlots) const { for (int32 Index = 0; Index < MaxPartySlots; ++Index) if (!ExcludedSlots.Contains(Index) && FindSlot(Index)->State == EPartySlotState::Unclaimed) return Index; return INDEX_NONE; }
-void UPartySubsystem::SetPlayerSlotColor(const int32 Slot, const FLinearColor Color) { if (Slot != INDEX_NONE) { PlayerSlotColors.Add(Slot, Color); RefreshSlotColor(Slot); SaveConfig(); } }
-bool UPartySubsystem::IsProfileAssigned(const FGuid& ProfileId, const ULocalPlayer* ExceptPlayer) const { if (!ProfileId.IsValid()) return false; for (const FPartySlot& Slot : Slots) if (Slot.ProfileId == ProfileId && Slot.LocalPlayer.Get() != ExceptPlayer) return true; return false; }
-TSubclassOf<APlayerBase> UPartySubsystem::GetSelectedCharacterForPlayer(APlayerController* PC) const { const FPartySlot* Slot = PC ? FindSlot(PC->GetLocalPlayer()) : nullptr; return Slot ? Slot->SelectedCharacter : nullptr; }
-void UPartySubsystem::ApplyPlayerLightColor(const ULocalPlayer* LocalPlayer) const { if (const FLocalPlayerSessionRecord* Record = FindPlayer(LocalPlayer)) if (APlayerController* PC = Record->PlayerController.Get()) PC->SetControllerLightColor(GetPlayerColor(LocalPlayer).ToFColor(true)); }
+FLinearColor UPartySubsystem::GetPlayerColor(const ULocalPlayer* LocalPlayer) const
+{
+	return GetPlayerColorForSlot(GetPlayerColorSlot(LocalPlayer));
+}
+FLinearColor UPartySubsystem::GetPlayerColorForSlot(const int32 Slot) const
+{
+	const FLinearColor* Color = PlayerSlotColors.Find(Slot);
+	return Color ? *Color : FLinearColor::White;
+}
+int32 UPartySubsystem::FindAvailableColorSlot() const
+{
+	for (int32 Index = 0; Index < MaxPartySlots; ++Index)
+	{
+		if (FindSlot(Index)->State == EPartySlotState::Unclaimed) return Index;
+	}
+	return INDEX_NONE;
+}
+int32 UPartySubsystem::GetNextAvailableColorSlot(const TSet<int32>& ExcludedSlots) const
+{
+	for (int32 Index = 0; Index < MaxPartySlots; ++Index)
+	{
+		if (!ExcludedSlots.Contains(Index) && FindSlot(Index)->State == EPartySlotState::Unclaimed) return Index;
+	}
+	return INDEX_NONE;
+}
+void UPartySubsystem::SetPlayerSlotColor(const int32 Slot, const FLinearColor Color)
+{
+	if (Slot != INDEX_NONE)
+	{
+		PlayerSlotColors.Add(Slot, Color);
+		RefreshSlotColor(Slot);
+		SaveConfig();
+	}
+}
+bool UPartySubsystem::IsProfileAssigned(const FGuid& ProfileId, const ULocalPlayer* ExceptPlayer) const
+{
+	if (!ProfileId.IsValid()) return false;
+	for (const FPartySlot& Slot : Slots)
+	{
+		if (Slot.ProfileId == ProfileId && Slot.LocalPlayer.Get() != ExceptPlayer) return true;
+	}
+	return false;
+}
+TSubclassOf<APlayerBase> UPartySubsystem::GetSelectedCharacterForPlayer(APlayerController* PC) const
+{
+	const FPartySlot* Slot = PC ? FindSlot(PC->GetLocalPlayer()) : nullptr;
+	return Slot ? Slot->SelectedCharacter : nullptr;
+}
+void UPartySubsystem::ApplyPlayerLightColor(const ULocalPlayer* LocalPlayer) const
+{
+	if (const FLocalPlayerSessionRecord* Record = FindPlayer(LocalPlayer))
+	{
+		if (APlayerController* PC = Record->PlayerController.Get()) PC->SetControllerLightColor(GetPlayerColor(LocalPlayer).ToFColor(true));
+	}
+}

@@ -1,6 +1,6 @@
 #include "ProfileDisplay.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "ProfileDisplayEntry.h"
@@ -63,7 +63,7 @@ void UProfileDisplay::RefreshDisplay()
 	if (!PlayerReadyEntryWidgetClass) return;
 	
 	const UGameInstance* GI = World->GetGameInstance();
-	const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	const UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	if (!GI || !Directory) return;
 	
 	TArray<ULocalPlayer*> ReadyPlayers;

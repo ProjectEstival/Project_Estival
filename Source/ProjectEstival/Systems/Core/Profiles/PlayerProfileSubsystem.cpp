@@ -1,6 +1,6 @@
 #include "PlayerProfileSubsystem.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileRepository.h"
 #include "Systems/Core/Profiles/PlayerOnboardingQueue.h"
 #include "Systems/Core/Input/PlayerJoinInputSubsystem.h"
@@ -43,7 +43,7 @@ bool UPlayerProfileSubsystem::HandlePreprocessorJoinKeyDown(const FKeyEvent& Key
     UGameInstance* GI = GetGameInstance();
     if (!GI) return false;
 	
-    ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>();
+    UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>();
     const FLocalPlayerSessionRecord* DeviceRecord = Directory ? Directory->FindPlayerForDevice(DeviceId) : nullptr;
 	// Platform-user mappings are not ownership. In particular, the first gamepad can still be mapped to player 0 after the keyboard joined. Only an explicit session directory association means that this device has already joined.
 	ULocalPlayer* InputPlayer = DeviceRecord ? DeviceRecord->LocalPlayer.Get() : nullptr;
@@ -72,7 +72,7 @@ void UPlayerProfileSubsystem::HandlePlayerJoined(ULocalPlayer* LocalPlayer, cons
     if (bCreatedForJoin && !TemporaryPlayers.Contains(LocalPlayer)) TemporaryPlayers.Add(LocalPlayer);
     if (const UGameInstance* GI = GetGameInstance())
     {
-        if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>()) Directory->AssociateInputDevice(LocalPlayer, InputDeviceId);
+        if (UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>()) Directory->AssociateInputDevice(LocalPlayer, InputDeviceId);
     }
     EnqueuePlayer(LocalPlayer);
 }
@@ -80,7 +80,7 @@ void UPlayerProfileSubsystem::HandleInputDeviceDisconnected(const FInputDeviceId
 {
 	if (!bJoinInputEnabled || !InputDeviceId.IsValid()) return;
 	UGameInstance* GI = GetGameInstance();
-	ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	const FLocalPlayerSessionRecord* Record = Directory ? Directory->FindPlayerForDevice(InputDeviceId) : nullptr;
 	ULocalPlayer* LocalPlayer = Record ? Record->LocalPlayer.Get() : nullptr;
 	if (!IsValid(LocalPlayer)) return;
@@ -100,66 +100,18 @@ void UPlayerProfileSubsystem::HandleInputDeviceDisconnected(const FInputDeviceId
 	}
 }
 
-void UPlayerProfileSubsystem::CompactPlayersAfterDisconnect(ULocalPlayer* DisconnectedPlayer)
+void UPlayerProfileSubsystem::CompactPlayersAfterDisconnect(ULocalPlayer* LeavingPlayer)
 {
 	UGameInstance* GI = GetGameInstance();
-	ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
-	if (!GI || !Directory || !IsValid(DisconnectedPlayer)) return;
+	UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	if (!Party || !IsValid(LeavingPlayer)) return;
 	
-	const TArray<ULocalPlayer*> LocalPlayers = GI->GetLocalPlayers();
-	const int32 DisconnectedIndex = LocalPlayers.IndexOfByKey(DisconnectedPlayer);
-	if (DisconnectedIndex == INDEX_NONE || LocalPlayers.Num() <= 1) return;
+	Party->ReleaseMenuPlayer(LeavingPlayer); // slot, device, profile go; later slots move up
+	TemporaryPlayers.Remove(LeavingPlayer);
+	if (OnboardingQueue) OnboardingQueue->RemovePlayer(LeavingPlayer);
 	
-	struct FSessionSnapshot
-	{
-		FGuid ProfileId;
-		TArray<FInputDeviceId> InputDevices;
-		TSubclassOf<APlayerBase> SelectedCharacter;
-	};
-	
-	TArray<FSessionSnapshot> Snapshots;
-	Snapshots.SetNum(LocalPlayers.Num());
-	for (int32 Index = 0; Index < LocalPlayers.Num(); ++Index)
-	{
-		if (const FLocalPlayerSessionRecord* Record = Directory->FindPlayer(LocalPlayers[Index]))
-		{
-			Snapshots[Index].ProfileId = Record->ProfileId;
-			Snapshots[Index].InputDevices = Record->InputDevices;
-		}
-		if (const TSubclassOf<APlayerBase>* Character = Directory->SelectedCharacters.Find(LocalPlayers[Index])) Snapshots[Index].SelectedCharacter = *Character;
-	}
-
-	IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
-	for (int32 DestinationIndex = DisconnectedIndex; DestinationIndex < LocalPlayers.Num() - 1; ++DestinationIndex)
-	{
-		ULocalPlayer* Destination = LocalPlayers[DestinationIndex];
-		const auto& [ProfileId, InputDevices, SelectedCharacter] = Snapshots[DestinationIndex + 1];
-		if (!IsValid(Destination)) continue;
-		
-		if (const FLocalPlayerSessionRecord* Existing = Directory->FindPlayer(Destination))
-		{
-			for (const FInputDeviceId DeviceId : Existing->InputDevices) Directory->RemoveInputDevice(DeviceId);
-		}
-		Directory->SetProfile(Destination, FGuid());
-		Directory->SelectedCharacters.Remove(Destination);
-		
-		const FPlatformUserId TargetUserId = Destination->GetPlatformUserId();
-		for (const FInputDeviceId DeviceId : InputDevices)
-		{
-			const FPlatformUserId CurrentUserId = Mapper.GetUserForInputDevice(DeviceId);
-			if (TargetUserId.IsValid() && CurrentUserId != TargetUserId) Mapper.Internal_ChangeInputDeviceUserMapping(DeviceId, TargetUserId, CurrentUserId);
-			Directory->AssociateInputDevice(Destination, DeviceId);
-		}
-		if (ProfileId.IsValid()) Directory->SetProfile(Destination, ProfileId);
-		if (SelectedCharacter) Directory->SelectedCharacters.Add(Destination, SelectedCharacter);
-	}
-	
-	ULocalPlayer* LastPlayer = LocalPlayers.Last();
-	if (!IsValid(LastPlayer)) return;
-	Directory->UnregisterPlayer(LastPlayer);
-	TemporaryPlayers.Remove(LastPlayer);
-	if (OnboardingQueue) OnboardingQueue->RemovePlayer(LastPlayer);
-	GI->RemoveLocalPlayer(LastPlayer);
+	// Player 0 hosts the menu and owns the keyboard: keep it, idle.
+	if (LeavingPlayer != GI->GetLocalPlayerByIndex(0)) GI->RemoveLocalPlayer(LeavingPlayer);
 }
 bool UPlayerProfileSubsystem::HandleCancelInput(const FInputDeviceId InputDeviceId) const
 {
@@ -167,7 +119,7 @@ bool UPlayerProfileSubsystem::HandleCancelInput(const FInputDeviceId InputDevice
     if (!InputDeviceId.IsValid()) return false;
     ULocalPlayer* CurrentPlayer = OnboardingQueue ? OnboardingQueue->GetCurrentPlayer() : nullptr;
     const UGameInstance* GI = GetGameInstance();
-	const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	const UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	const FLocalPlayerSessionRecord* DeviceRecord = Directory ? Directory->FindPlayerForDevice(InputDeviceId) : nullptr;
 	ULocalPlayer* InputPlayer = DeviceRecord ? DeviceRecord->LocalPlayer.Get() : (GEngine ? GEngine->GetLocalPlayerFromInputDevice(GetWorld(), InputDeviceId) : nullptr);
 	if (!IsValid(InputPlayer)) return false;
@@ -175,7 +127,7 @@ bool UPlayerProfileSubsystem::HandleCancelInput(const FInputDeviceId InputDevice
 	// Only the player who owns the active popup can cancel or change its state
 	if (IsValid(CurrentPlayer) && InputPlayer == CurrentPlayer)
 	{
-		if (ULocalPlayerSessionDirectory* MutableDirectory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr) MutableDirectory->AssociateInputDevice(InputPlayer, InputDeviceId);
+		if (UPartySubsystem* MutableDirectory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr) MutableDirectory->AssociateInputDevice(InputPlayer, InputDeviceId);
 		OnProfileSelectionCancelRequested.Broadcast(CurrentPlayer);
 		return true;
 	}
@@ -185,7 +137,7 @@ bool UPlayerProfileSubsystem::HandleCancelInput(const FInputDeviceId InputDevice
 	if (!Directory || !Directory->GetProfileId(InputPlayer).IsValid()) return false;
 	ReleaseProfile(InputPlayer);
 	EnqueuePlayer(InputPlayer);
-	if (ULocalPlayerSessionDirectory* MutableDirectory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr) MutableDirectory->AssociateInputDevice(InputPlayer, InputDeviceId);
+	if (UPartySubsystem* MutableDirectory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr) MutableDirectory->AssociateInputDevice(InputPlayer, InputDeviceId);
 	return true;
 }
 bool UPlayerProfileSubsystem::IsForeignKeyboardNameEntryActive() const
@@ -193,7 +145,7 @@ bool UPlayerProfileSubsystem::IsForeignKeyboardNameEntryActive() const
     if (!bJoinInputEnabled || !OnboardingQueue) return false;
     const ULocalPlayer* TargetPlayer = OnboardingQueue->GetCurrentPlayer();
     if (const ULocalPlayer* KeyboardPlayer = GetGameInstance() ? GetGameInstance()->GetLocalPlayerByIndex(0) : nullptr; !IsValid(TargetPlayer) || !IsValid(KeyboardPlayer) || TargetPlayer == KeyboardPlayer) return false;
-    const ULocalPlayerSessionDirectory* Directory = GetGameInstance()->GetSubsystem<ULocalPlayerSessionDirectory>();
+    const UPartySubsystem* Directory = GetGameInstance()->GetSubsystem<UPartySubsystem>();
     const FLocalPlayerSessionRecord* Record = Directory ? Directory->FindPlayer(TargetPlayer) : nullptr;
     const UEditableText* TextField = Record ? Cast<UEditableText>(Record->FocusedWidget.Get()) : nullptr;
     return IsValid(TextField) && !TextField->GetIsReadOnly();
@@ -209,7 +161,7 @@ bool UPlayerProfileSubsystem::TryCommitProfileNameFromDevice(const FInputDeviceI
 {
     if (!IsForeignKeyboardNameEntryActive() || !InputDeviceId.IsValid()) return false;
     const UGameInstance* GI = GetGameInstance();
-    const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+    const UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
     const FLocalPlayerSessionRecord* Record = Directory ? Directory->FindPlayerForDevice(InputDeviceId) : nullptr;
     ULocalPlayer* InputPlayer = Record ? Record->LocalPlayer.Get() : (GEngine ? GEngine->GetLocalPlayerFromInputDevice(GetWorld(), InputDeviceId) : nullptr);
     if (InputPlayer != OnboardingQueue->GetCurrentPlayer()) return false;
@@ -232,7 +184,7 @@ void UPlayerProfileSubsystem::EnqueuePlayer(ULocalPlayer* LocalPlayer) const
     if (!IsPlayerRegistered(LocalPlayer)) return;
     if (const UGameInstance* GI = GetGameInstance())
     {
-        if (const ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+        if (const UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>())
         {
             if (Directory->GetProfileId(LocalPlayer).IsValid()) return;
         }
@@ -290,7 +242,7 @@ void UPlayerProfileSubsystem::CancelProfileSelection(ULocalPlayer* LocalPlayer)
 	FInputDeviceId InputDeviceId;
 	if (const UGameInstance* GI = GetGameInstance())
 	{
-		if (const ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+		if (const UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>())
 		{
 			if (const FLocalPlayerSessionRecord* Record = Directory->FindPlayer(LocalPlayer); Record && !Record->InputDevices.IsEmpty()) InputDeviceId = Record->InputDevices[0];
 		}
@@ -312,7 +264,7 @@ TArray<FProfileSummary> UPlayerProfileSubsystem::GetUnassignedProfiles() const
 bool UPlayerProfileSubsystem::IsProfileTaken(const FGuid& ProfileId) const
 {
     const UGameInstance* GI = GetGameInstance();
-    const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+    const UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
     return Directory && Directory->IsProfileAssigned(ProfileId);
 }
 bool UPlayerProfileSubsystem::IsPlayerRegistered(ULocalPlayer* LocalPlayer) const
@@ -344,7 +296,7 @@ bool UPlayerProfileSubsystem::AssignProfile(ULocalPlayer* LocalPlayer, const FGu
     if (!IsValid(LocalPlayer) || !IsPlayerRegistered(LocalPlayer) || !ProfileId.IsValid() || !ProfileRepository) return false;
     if (const bool bExists = ProfileRepository->GetSavedProfiles().ContainsByPredicate([&ProfileId](const FProfileSummary& Summary) { return Summary.ProfileId == ProfileId; }); !bExists || !ProfileRepository->GetLoadedProfile(ProfileId)) return false;
 	const UGameInstance* GI = GetGameInstance();
-	ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	if (!Directory || Directory->IsProfileAssigned(ProfileId, LocalPlayer)) return false;
 	Directory->SetProfile(LocalPlayer, ProfileId);
     return true;
@@ -354,7 +306,7 @@ void UPlayerProfileSubsystem::ReleaseProfile(ULocalPlayer* LocalPlayer) const
     if (!IsValid(LocalPlayer)) return;
 	if (const UGameInstance* GI = GetGameInstance())
 	{
-		if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+		if (UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>())
 		{
 			if (!Directory->GetProfileId(LocalPlayer).IsValid()) return;
 			Directory->SetProfile(LocalPlayer, FGuid());
@@ -368,7 +320,7 @@ UPlayerProfileSaveGame* UPlayerProfileSubsystem::GetProfile(ULocalPlayer* LocalP
 {
     if (!IsPlayerRegistered(LocalPlayer) || !ProfileRepository) return nullptr;
 	const UGameInstance* GI = GetGameInstance();
-	const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	const UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	const FGuid ProfileId = Directory ? Directory->GetProfileId(LocalPlayer) : FGuid();
 	if (!ProfileId.IsValid()) return nullptr;
 	UPlayerProfileSaveGame* Save = ProfileRepository->GetLoadedProfile(ProfileId);
@@ -379,7 +331,7 @@ bool UPlayerProfileSubsystem::SaveProfile(ULocalPlayer* LocalPlayer) const
 {
     if (!IsPlayerRegistered(LocalPlayer) || !ProfileRepository) return false;
 	const UGameInstance* GI = GetGameInstance();
-	const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	const UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	const FGuid ProfileId = Directory ? Directory->GetProfileId(LocalPlayer) : FGuid();
 	return ProfileId.IsValid() && ProfileRepository->SaveProfile(ProfileId);
 }

@@ -2,6 +2,7 @@
 
 
 #include "Systems/Stratos/Traps/DpsTrap.h"
+#include "Systems/Core/Characters/CharacterBase.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "TimerManager.h"
@@ -47,8 +48,18 @@ void ADpsTrap::OnOverlapBegin(UPrimitiveComponent* OverlappedComp, AActor* Other
 	if (OtherActor && OtherActor != this)
 	{
 		ActorsInArea.AddUnique(OtherActor);
+		
+		if (AEstivalBaseCharacter* Character = Cast<AEstivalBaseCharacter>(OtherActor))
+		{
+			Character->OnRevived.AddUniqueDynamic(this, &ADpsTrap::OnTargetRevived);
+		}
+		
+		if (IsValidTarget(OtherActor))
+		{
+			UE_LOG(LogTemp, Log, TEXT("[%s] Target entered: [%s]"), *GetActorNameOrLabel(), *OtherActor->GetActorNameOrLabel());
+		}
 
-		if (CurrentState == ETrapState::Idle)
+		if (CurrentState == ETrapState::Idle && HasValidTargetsInArea())
 		{
 			SetState(ETrapState::Telegraph);
 		}
@@ -60,9 +71,21 @@ void ADpsTrap::OnOverlapEnd(UPrimitiveComponent* OverlappedComp, AActor* OtherAc
 	if (OtherActor && (!TriggerArea || !TriggerArea->IsOverlappingActor(OtherActor)))
 	{
 		ActorsInArea.Remove(OtherActor);
+		
+		if (AEstivalBaseCharacter* Character = Cast<AEstivalBaseCharacter>(OtherActor))
+		{
+			Character->OnRevived.RemoveDynamic(this, &ADpsTrap::OnTargetRevived);
+		}
 	}
 }
 
+void ADpsTrap::OnTargetRevived()
+{
+	if (CurrentState == ETrapState::Idle && HasValidTargetsInArea())
+	{
+		SetState(ETrapState::Telegraph);
+	}
+}
 
 void ADpsTrap::SetState(ETrapState NewState)
 {
@@ -115,9 +138,13 @@ void ADpsTrap::SetState(ETrapState NewState)
     	{
     		UE_LOG(LogTemp, Warning, TEXT("Trap: Idle."));
 			
-    		if (ActorsInArea.Num() > 0)
+    		if (HasValidTargetsInArea())
     		{
     			SetState(ETrapState::Telegraph);
+    		}
+    		else if (ActorsInArea.Num() > 0)
+    		{
+    			UE_LOG(LogTemp, Log, TEXT("[%s] Only dead targets remain in area - staying Idle."), *GetActorNameOrLabel());
     		}
     		break;
     	}
@@ -135,20 +162,62 @@ void ADpsTrap::ApplyDpsTick()
 	const TArray<AActor*> ActorSnapshot = ActorsInArea;
     for (AActor* ActorInZone : ActorSnapshot)
     {
-        if (IsValid(ActorInZone))
-        {
-            UE_LOG(LogTemp, Error, TEXT("Trap dealt %f damage to %s!"), DamagePerRate, *ActorInZone->GetName());
-            UGameplayStatics::ApplyDamage(
-                ActorInZone,
-                DamagePerRate,
-                nullptr,
-                this,
-                UDamageType::StaticClass()
-            );
-        }
+    	if (!IsValid(ActorInZone))
+    	{
+    		continue;
+    	}
+
+    	const FString TargetLabel = ActorInZone->GetActorNameOrLabel();
+
+    	if (IsValidTarget(ActorInZone))
+    	{
+    		UE_LOG(LogTemp, Error, TEXT("[%s] Dealt %.1f damage to [%s]!"), *GetActorNameOrLabel(), DamagePerRate, *TargetLabel);
+    		UGameplayStatics::ApplyDamage(
+				ActorInZone,
+				DamagePerRate,
+				nullptr,
+				this,
+				UDamageType::StaticClass()
+			);
+    		
+    		if (!IsValidTarget(ActorInZone))
+    		{
+    			UE_LOG(LogTemp, Warning, TEXT("[%s] [%s] DIED! No further damage will be applied."), *GetActorNameOrLabel(), *TargetLabel);
+    		}
+    	}
+    	else
+    	{
+    		UE_LOG(LogTemp, Log, TEXT("[%s] [%s] is DEAD - skipping damage."), *GetActorNameOrLabel(), *TargetLabel);
+    	}
     }
 }
 
+bool ADpsTrap::IsValidTarget(AActor* Target) const
+{
+	if (!IsValid(Target) || Target == this)
+	{
+		return false;
+	}
+
+	if (const AEstivalBaseCharacter* Character = Cast<AEstivalBaseCharacter>(Target))
+	{
+		return Character->IsAlive();
+	}
+
+	return Target->CanBeDamaged();
+}
+
+bool ADpsTrap::HasValidTargetsInArea() const
+{
+	for (AActor* ActorInZone : ActorsInArea)
+	{
+		if (IsValidTarget(ActorInZone))
+		{
+			return true;
+		}
+	}
+	return false;
+}
 
 // Called every frame
 void ADpsTrap::Tick(float DeltaTime)

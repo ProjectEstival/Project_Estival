@@ -74,11 +74,18 @@ private:
 	UFUNCTION()
 	void OnOverlapEnd(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
 	
+	UFUNCTION()
+	void OnTargetRevived();
+	
 	void SetState(ETrapState NewState);
 	void ActivateTrap();
 	void EndTrapActive();
 	void ResetToIdle();
 	void ApplyDpsTick();
+	
+	
+	bool IsValidTarget(AActor* Target) const;
+	bool HasValidTargetsInArea() const;
 
 public:	
 	// Called every frame

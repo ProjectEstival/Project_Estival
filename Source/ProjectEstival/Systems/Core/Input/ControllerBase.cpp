@@ -1,12 +1,14 @@
 #include "Systems/Core/Input/ControllerBase.h"
-#include "EnhancedInputSubsystems.h"
-#include "InputMappingContext.h"
-#include "Engine/LocalPlayer.h"
-#include "Engine/GameInstance.h"
-#include "Systems/Core/Characters/CharacterBase.h"
+
 #include "Systems/Mike/Combat/Loadouts/LoadoutComponent.h"
 #include "Systems/Mike/Stats/StatisticsComponent.h"
 #include "Systems/Mike/Upgrades/UpgradeSubsystem.h"
+#include "Systems/Core/Characters/CharacterBase.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputMappingContext.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "InputKeyEventArgs.h"
 
 void AControllerBase::SetupInputComponent() {
 	
@@ -17,9 +19,7 @@ void AControllerBase::SetupInputComponent() {
 	
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer())) {
 		for (UInputMappingContext* Context : DefaultMappingContexts) {
-			if (Context) {
-				Subsystem->AddMappingContext(Context, 0);
-			}
+			if (Context) Subsystem->AddMappingContext(Context, 0);
 		}
 	}
 }
@@ -43,7 +43,7 @@ void AControllerBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AControllerBase::OnPossess(APawn* InPawn) 
 {
 	Super::OnPossess(InPawn);
-
+	
 	const AEstivalBaseCharacter* Hero = Cast<AEstivalBaseCharacter>(InPawn);
 	if (ULoadoutComponent* LoadoutComponent = Hero ? Hero->GetLoadout() : nullptr)
 		LoadoutComponent->OnLoadoutChanged.AddUniqueDynamic(this, &AControllerBase::HandleLoadoutChanged);
@@ -59,10 +59,10 @@ void AControllerBase::OnUnPossess()
 		LoadoutComponent->OnLoadoutChanged.RemoveDynamic(this, &AControllerBase::HandleLoadoutChanged);
 		LoadoutComponent->SetUpgradeLevels(TMap<FName, int32>()); // hapoosh
 	}
-
+	
 	if (UStatisticsComponent* Stats = Hero ? Hero->GetStatistics() : nullptr)
 		Stats->RemoveAllFromSource(this);
-
+	
 	Super::OnUnPossess();
 }
 

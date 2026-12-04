@@ -9,6 +9,7 @@
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
+struct FInputKeyEventArgs;
 class ULocalPlayer;
 class ULoadout;
 

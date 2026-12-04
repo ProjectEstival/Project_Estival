@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 
 void AMainMenuHUD::BeginPlay()
 {
@@ -16,6 +17,7 @@ void AMainMenuHUD::BeginPlay()
     // Only local player 0's HUD manages global onboarding UI
     ULocalPlayer* FirstPlayer = GI->GetLocalPlayerByIndex(0);
     if (OwningPC->GetLocalPlayer() != FirstPlayer) return;
+	if (UPartySubsystem* Party = GI->GetSubsystem<UPartySubsystem>()) Party->SetPhase(EPartyPhase::MainMenu);
     
     // Player profile setup
     PlayerProfileSubsystem = GI->GetSubsystem<UPlayerProfileSubsystem>();

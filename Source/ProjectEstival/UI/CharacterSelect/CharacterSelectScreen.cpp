@@ -62,7 +62,6 @@ void UCharacterSelectScreen::NativeOnInitialized()
 				const UPlayerProfileSaveGame* ProfileSave = Profiles ? Profiles->GetProfile(Player) : nullptr;
 				Card->SetProfile(ProfileSave ? FText::FromString(ProfileSave->Profile.ProfileName) : FText::GetEmpty(), PartySlot.Color);
 				if (FInputPromptSet PromptSet; Party->GetInputPromptSetForPlayer(Player, PromptSet)) Card->SetInputPrompts(PromptSet);
-				else UE_LOG(LogTemp, Warning, TEXT("UCharacterSelectCard::SetInputPrompts Failed"));
 				FocusedCharacterByPlayer.Add(Player, AvailableCharacters.IsEmpty() ? INDEX_NONE : AvailableCharacters[0]);
 				PlayerCardSlotByPlayer.Add(Player, PartySlot.SlotIndex);
 				FocusedAbilityByPlayer.Add(Player, 0);

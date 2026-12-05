@@ -51,7 +51,6 @@ void UCharacterSelectCard::SetProfile(const FText& InProfileName, const FLinearC
 
 void UCharacterSelectCard::SetInputPrompts(const FInputPromptSet& PromptSet) const
 {
-	UE_LOG(LogTemp, Warning, TEXT("UCharacterSelectCard::SetInputPrompts Succeeded"));
 	if (PrevChar) PrevChar->SetBrushFromTexture(PromptSet.PreviousCharacter);
 	if (NextChar) NextChar->SetBrushFromTexture(PromptSet.NextCharacter);
 }

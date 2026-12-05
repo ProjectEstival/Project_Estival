@@ -37,7 +37,7 @@ void ADpsTrap::BeginPlay()
 {
 	Super::BeginPlay();
 	
-	//VisualMesh->SetVisibility(false); Το κρατάω έτσι γιατί όταν το βγάλω το trap δεν θα φαίνεται όταν πατάω play ια να το τεστάρω πιο εύκολα
+	//VisualMesh->SetVisibility(false); Το κρατάω έτσι γιατί όταν το βγάλω το trap δεν θα φαίνεται όταν πατάω play ινα φαίνεται για να το τεστάρω πιο εύκολα
 	
 	TriggerArea->OnComponentBeginOverlap.AddDynamic(this, &ADpsTrap::OnOverlapBegin);
 	TriggerArea->OnComponentEndOverlap.AddDynamic(this, &ADpsTrap::OnOverlapEnd);
@@ -171,7 +171,7 @@ void ADpsTrap::ApplyDpsTick()
 
     	if (IsValidTarget(ActorInZone))
     	{
-    		UE_LOG(LogTemp, Error, TEXT("[%s] Dealt %.1f damage to [%s]!"), *GetActorNameOrLabel(), DamagePerRate, *TargetLabel);
+    		UE_LOG(LogTemp, Warning, TEXT("[%s] Dealt %.1f damage to [%s]!"), *GetActorNameOrLabel(), DamagePerRate, *TargetLabel);
     		UGameplayStatics::ApplyDamage(
 				ActorInZone,
 				DamagePerRate,
@@ -182,7 +182,7 @@ void ADpsTrap::ApplyDpsTick()
     		
     		if (!IsValidTarget(ActorInZone))
     		{
-    			UE_LOG(LogTemp, Warning, TEXT("[%s] [%s] DIED! No further damage will be applied."), *GetActorNameOrLabel(), *TargetLabel);
+    			UE_LOG(LogTemp, Error, TEXT("[%s] [%s] DIED! No further damage will be applied."), *GetActorNameOrLabel(), *TargetLabel);
     		}
     	}
     	else

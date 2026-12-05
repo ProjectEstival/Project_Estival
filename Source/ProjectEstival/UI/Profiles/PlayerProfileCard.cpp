@@ -1,6 +1,6 @@
 #include "UI/Profiles/PlayerProfileCard.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
 #include "GameFramework/PlayerController.h"
@@ -73,7 +73,7 @@ void UPlayerProfileCard::FocusCard(APlayerController* PlayerController) const
 	const_cast<UPlayerProfileCard*>(this)->RestoreKeyboardTextFocus();
 	if (UGameInstance* GI = GetGameInstance())
 	{
-		if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+		if (UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>())
 		{
 			Directory->FocusWidget(PlayerController->GetLocalPlayer(), CardButton);
 			return;
@@ -196,7 +196,7 @@ void UPlayerProfileCard::FocusNameEntry(APlayerController* PlayerController) con
 	};
 	if (UGameInstance* GI = GetGameInstance())
 	{
-		if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+		if (UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>())
 		{
 			Directory->FocusWidget(PlayerController->GetLocalPlayer(), ProfileNameText);
 			ULocalPlayer* KeyboardPlayer = GI->GetLocalPlayerByIndex(0);
@@ -225,7 +225,7 @@ void UPlayerProfileCard::RestoreKeyboardTextFocus()
 	if (!bKeyboardFocusCaptured) return;
 	if (UGameInstance* GI = GetGameInstance())
 	{
-		if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+				if (UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>())
 		{
 			if (KeyboardFocusPlayer.IsValid())
 			{

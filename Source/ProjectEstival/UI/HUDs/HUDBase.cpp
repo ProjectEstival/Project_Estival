@@ -1,6 +1,6 @@
 #include "HUDBase.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
 #include "GameFramework/PlayerController.h"
@@ -288,13 +288,13 @@ void AHUDBase::ApplyInputMode(UWidget* FocusWidget, const EManagedUIInputMode In
 	if (!IsValid(PC)) return;
 	if (const UGameInstance* GI = GetGameInstance())
 	{
-		if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>()) Directory->SetFocusedWidget(PC->GetLocalPlayer(), FocusWidget);
+		if (UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>()) Directory->SetFocusedWidget(PC->GetLocalPlayer(), FocusWidget);
 	}
 	PC->bShowMouseCursor = bShowMouseCursor;
 	switch (InputMode)
 	{
 		case EManagedUIInputMode::GameOnly:
-			PC->SetInputMode(FInputModeGameOnly());
+			PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
 			break;
 		case EManagedUIInputMode::GameAndUI:
 		{

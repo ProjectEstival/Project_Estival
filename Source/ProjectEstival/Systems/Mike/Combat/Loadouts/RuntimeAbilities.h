@@ -25,6 +25,14 @@ struct FAbilitySlot
 	UPROPERTY(VisibleInstanceOnly, Category = "Slot")
 	float CooldownEnd = 0;
 
+	/** The ability this slot was given. Its upgrade levels decide what the Ability is. */
+	UPROPERTY(VisibleInstanceOnly, Category = "Slot")
+	TObjectPtr<UAbilityDefinition> Base;
+
+	/** 0 = locked. */
+	UPROPERTY(VisibleInstanceOnly, Category = "Slot")
+	int32 Level = 1;
+
 	FTimerHandle FollowUpTimer;
 	UAbilityDefinition* GetCurrent() const { return FollowUp ? FollowUp.Get() : Ability.Get(); }
 };

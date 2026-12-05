@@ -1,5 +1,6 @@
 #include "UI/CharacterSelect/CharacterSelectCard.h"
 
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Mike/Combat/Loadouts/Loadout.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/TextBlock.h"
@@ -48,6 +49,13 @@ void UCharacterSelectCard::SetProfile(const FText& InProfileName, const FLinearC
 	if (TagBorder) TagBorder->SetBrushColor(InProfileColor);
 }
 
+void UCharacterSelectCard::SetInputPrompts(const FInputPromptSet& PromptSet) const
+{
+	UE_LOG(LogTemp, Warning, TEXT("UCharacterSelectCard::SetInputPrompts Succeeded"));
+	if (PrevChar) PrevChar->SetBrushFromTexture(PromptSet.PreviousCharacter);
+	if (NextChar) NextChar->SetBrushFromTexture(PromptSet.NextCharacter);
+}
+
 void UCharacterSelectCard::SetLoadout(const ULoadout* InLoadout)
 {
 	LoadoutColor = InLoadout ? InLoadout->LoadoutColor : FLinearColor::White;
@@ -67,7 +75,7 @@ void UCharacterSelectCard::SetTargeted(const bool bInTargeted)
 	RefreshCharacterTitleColor();
 }
 
-void UCharacterSelectCard::SetPlayerAssigned(const bool bIsAssigned)
+void UCharacterSelectCard::SetPlayerAssigned(const bool bIsAssigned) const
 {
 	if (LoadoutView) LoadoutView->SetVisibility(bIsAssigned ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	if (AIView) AIView->SetVisibility(bIsAssigned ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);

@@ -29,11 +29,9 @@ void AEnemyBaseCharacter::HandleMontageNotifyBegin(FName NotifyName, const FBran
 
 void AEnemyBaseCharacter::DeathAnim()
 {
-	//christina: I added this so the actors get removed from the scene when dead
-	if (!DeathMontage || PlayAnimMontage(DeathMontage) <= 0.f)
-	{
-		Dead();
-	}
+	if (!DeathMontage) return;
+	
+	this->PlayAnimMontage(DeathMontage);
 }
 
 void AEnemyBaseCharacter::Dead()

@@ -30,6 +30,8 @@ EStateTreeRunStatus FEnemyLungeTask::EnterState(FStateTreeExecutionContext& Cont
 		return EStateTreeRunStatus::Failed;
 	}
 	
+	if (!InstanceData.Enemy->TryActivateAbility(InstanceData.AbilityTag)) return EStateTreeRunStatus::Failed;
+	
 	return EStateTreeRunStatus::Running;
 }
 
@@ -52,17 +54,15 @@ EStateTreeRunStatus FEnemyLungeTask::Tick(FStateTreeExecutionContext& Context, c
 		
 		InstanceData.Enemy->SetActorLocation(NewLocation, true);
 		
-		if (Alpha >= 1.0f)
+		if (Alpha >= 1.0f && !InstanceData.Enemy->GetLoadout()->IsBusy())
 		{
-			InstanceData.Enemy->TryActivateAbility(InstanceData.AbilityTag);
-			
 			return EStateTreeRunStatus::Succeeded;
 		}
 	}
 	else
 	{
 		InstanceData.WaitTime -= DeltaTime;
-	}
-
+	}	
+	
 	return EStateTreeRunStatus::Running;
 }

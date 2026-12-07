@@ -1,19 +1,37 @@
 #include "Systems/Core/Input/PlayerJoinInputSubsystem.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
-#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
+#include "Systems/Core/GameModes/MainMenuGameMode.h"
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/IInputProcessor.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/Pawn.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/Console.h"
 #include "Engine/Engine.h"
 #include "UI/UIInputHandler.h"
 #include "UI/HUDs/HUDBase.h"
 #include "InputCoreTypes.h"
 
+#if WITH_EDITOR
+#include "Editor.h"
+#endif
+
 namespace
 {
+	// The input-device mapper survives a PIE stop/restart inside the editor, but UGameInstanceSubsystem instances do not.
+	// Keep the selected slots alive for the editor session so a new PIE game does not reallocate them differently.
+	TMap<FInputDeviceId, FPlatformUserId> GDevicePlatformUsers;
+	
+	bool IsUnrealConsoleActive()
+	{
+		return GEngine && GEngine->GameViewport && IsValid(GEngine->GameViewport->ViewportConsole) && GEngine->GameViewport->ViewportConsole->ConsoleActive();
+	}
+	
 	bool ResolveUIInputAction(const FKey& Key, EUIInputAction& OutAction)
 	{
 		if (Key == EKeys::Enter || Key == EKeys::Gamepad_FaceButton_Bottom) OutAction = EUIInputAction::Submit;
@@ -25,23 +43,30 @@ namespace
 		else return false;
 		return true;
 	}
-	
-	bool IsUIActionKey(const FKey& Key)
-	{
-		EUIInputAction IgnoredAction;
-		return ResolveUIInputAction(Key, IgnoredAction);
-	}
 }
 
 class FPlayerJoinInputProcessor final : public IInputProcessor
 {
 public:
-	explicit FPlayerJoinInputProcessor(UPlayerJoinInputSubsystem* InOwner) : Owner(InOwner) { }
-	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override { }
+	explicit FPlayerJoinInputProcessor(UPlayerJoinInputSubsystem* InOwner) : Owner(InOwner)
+	{
+	}
+	
+	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override
+	{
+	}
+	
 	virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& Event) override
 	{
 		const UPlayerJoinInputSubsystem* PinnedOwner = Owner.Get();
 		if (!IsValid(PinnedOwner)) return false;
+		if (IsUnrealConsoleActive()) return false;
+		if (Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice() && PinnedOwner->IsKeyboardDevelopmentToolKey(Event.GetKey()))
+		{
+			PinnedOwner->SetOtherPlayersFrozen(true);
+			return false; // The bug reporter/console/log viewer must receive the key.
+		}
+		if (Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice() && PinnedOwner->ShouldBlockUnassignedKeyboardInput()) return true;
 		if (PinnedOwner->ShouldBlockInputForModal(Event.GetInputDeviceId()))
 		{
 			if (Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice())
@@ -60,12 +85,20 @@ public:
 			return true;
 		}
 		if (Event.IsRepeat()) return false;
-		if (!IsUIActionKey(Event.GetKey())) return false;
-		return IsValid(PinnedOwner) && PinnedOwner->HandleKeyDown(Event);
+		// Any non-repeating key can wake an unjoined device. HandleKeyDown still routes recognized UI actions and lets already-owned players keep normal input.
+		return PinnedOwner->HandleKeyDown(Event);
 	}
+	
 	virtual bool HandleKeyUpEvent(FSlateApplication& SlateApp, const FKeyEvent& Event) override
 	{
 		const UPlayerJoinInputSubsystem* PinnedOwner = Owner.Get();
+		if (IsUnrealConsoleActive()) return false;
+		if (IsValid(PinnedOwner) && Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice() && PinnedOwner->IsKeyboardDevelopmentToolKey(Event.GetKey()))
+		{
+			PinnedOwner->SetOtherPlayersFrozen(false);
+			return false;
+		}
+		if (IsValid(PinnedOwner) && Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice() && PinnedOwner->ShouldBlockUnassignedKeyboardInput()) return true;
 		if (IsValid(PinnedOwner) && Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice())
 		{
 			if (const UGameInstance* GI = PinnedOwner->GetGameInstance())
@@ -75,11 +108,13 @@ public:
 		}
 		return IsValid(PinnedOwner) && PinnedOwner->ShouldBlockInputForModal(Event.GetInputDeviceId());
 	}
+
 	virtual bool HandleAnalogInputEvent(FSlateApplication& SlateApp, const FAnalogInputEvent& Event) override
 	{
 		const UPlayerJoinInputSubsystem* PinnedOwner = Owner.Get();
 		return IsValid(PinnedOwner) && PinnedOwner->ShouldBlockInputForModal(Event.GetInputDeviceId());
 	}
+
 private:
 	TWeakObjectPtr<UPlayerJoinInputSubsystem> Owner;
 };
@@ -87,75 +122,182 @@ private:
 void UPlayerJoinInputSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	
+	GameModeInitializedHandle = FGameModeEvents::OnGameModeInitializedEvent().AddUObject(this, &UPlayerJoinInputSubsystem::HandleGameModeInitialized);
+
+#if WITH_EDITOR
+	if (GIsEditor) EndPIEHandle = FEditorDelegates::EndPIE.AddUObject(this, &UPlayerJoinInputSubsystem::HandleEndPIE);
+#endif
+}
+void UPlayerJoinInputSubsystem::HandleGameModeInitialized(AGameModeBase* GameMode)
+{
+	const UGameInstance* GI = GetGameInstance();
+	
+	if (!IsValid(GI) || !IsValid(GameMode)) return;
+	if (GameMode->GetWorld() != GI->GetWorld()) return;
+	
+	FGameModeEvents::OnGameModeInitializedEvent().Remove(GameModeInitializedHandle);
+	GameModeInitializedHandle.Reset();
+	
+	bSessionStartedInMainMenu = GameMode->IsA<AMainMenuGameMode>();
+	if (!bSessionStartedInMainMenu) return;
+	
 	ConnectionChangeHandle = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddUObject(this, &UPlayerJoinInputSubsystem::HandleDeviceConnectionChange);
+	
 	if (!FSlateApplication::IsInitialized()) return;
+	
 	InputProcessor = MakeShared<FPlayerJoinInputProcessor>(this);
 	FSlateApplication::Get().RegisterInputPreProcessor(InputProcessor);
 }
+
 void UPlayerJoinInputSubsystem::Deinitialize()
 {
+	ResetControllerLightColors();
+
+#if WITH_EDITOR
+	if (EndPIEHandle.IsValid())
+	{
+		FEditorDelegates::EndPIE.Remove(EndPIEHandle);
+		EndPIEHandle.Reset();
+	}
+#endif
+	
+	if (GameModeInitializedHandle.IsValid())
+	{
+		FGameModeEvents::OnGameModeInitializedEvent().Remove(GameModeInitializedHandle);
+		GameModeInitializedHandle.Reset();
+	}
+	
 	if (ConnectionChangeHandle.IsValid()) IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().Remove(ConnectionChangeHandle);
+	
 	ConnectionChangeHandle = FDelegateHandle();
+	
 	if (FSlateApplication::IsInitialized() && InputProcessor.IsValid()) FSlateApplication::Get().UnregisterInputPreProcessor(InputProcessor);
+	
 	InputProcessor.Reset();
+	DisconnectedDeviceOwners.Reset();
+	DisconnectedPlatformUserOwners.Reset();
+	DevicePlatformUsers.Reset();
+	
 	bInputEnabled = false;
+	bLandingPageActive = true;
+	bSessionStartedInMainMenu = false;
 	
 	Super::Deinitialize();
 }
 
+void UPlayerJoinInputSubsystem::ResetControllerLightColors() const
+{
+	const UGameInstance* GI = GetGameInstance();
+	if (!GI) return;
+	
+	for (const ULocalPlayer* LocalPlayer : GI->GetLocalPlayers())
+	{
+		if (IsValid(LocalPlayer)) if (APlayerController* PC = LocalPlayer->GetPlayerController(GetWorld())) PC->ResetControllerLightColor();
+	}
+}
+
+#if WITH_EDITOR
+void UPlayerJoinInputSubsystem::HandleEndPIE(const bool bIsSimulating) const
+{
+	ResetControllerLightColors();
+}
+#endif
+
 void UPlayerJoinInputSubsystem::SetInputEnabled(const bool bEnabled)
 {
+	if (!bSessionStartedInMainMenu) return;
+	
 	bInputEnabled = bEnabled;
 	if (bInputEnabled) AssociateConnectedDevices();
 }
+
 void UPlayerJoinInputSubsystem::AssociateConnectedDevices() const
 {
+	if (!bSessionStartedInMainMenu) return;
+	
 	const UGameInstance* GI = GetGameInstance();
-	ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
-	if (!GI || !Directory) return;
+	UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	if (!GI || !Party) return;
 	
 	for (ULocalPlayer* LocalPlayer : GI->GetLocalPlayers())
 	{
 		if (!IsValid(LocalPlayer)) continue;
-		Directory->RegisterPlayer(LocalPlayer);
-		TArray<FInputDeviceId> Devices;
-		IPlatformInputDeviceMapper::Get().GetAllConnectedInputDevicesForUser(LocalPlayer->GetPlatformUserId(), Devices);
-		for (const FInputDeviceId DeviceId : Devices) Directory->AssociateInputDevice(LocalPlayer, DeviceId);
-	}
-	
-	// Keyboard and mouse share the platform's default input device and belong to player 0
-	if (const FInputDeviceId DefaultInputDevice = IPlatformInputDeviceMapper::Get().GetDefaultInputDevice(); DefaultInputDevice.IsValid())
-	{
-		if (ULocalPlayer* FirstPlayer = GI->GetLocalPlayerByIndex(0)) Directory->AssociateInputDevice(FirstPlayer, DefaultInputDevice);
+		Party->RegisterPlayer(LocalPlayer);
 	}
 }
+
 void UPlayerJoinInputSubsystem::HandleDeviceConnectionChange(const EInputDeviceConnectionState ConnectionState, const FPlatformUserId PlatformUserId, const FInputDeviceId InputDeviceId) const
 {
-	if (!bInputEnabled) return;
+	if (!bSessionStartedInMainMenu) return;
+	if (!InputDeviceId.IsValid()) return;
 	const UGameInstance* GI = GetGameInstance();
 	if (!GI) return;
 	if (ConnectionState == EInputDeviceConnectionState::Disconnected)
 	{
-		if (UPlayerProfileSubsystem* Profiles = GI->GetSubsystem<UPlayerProfileSubsystem>()) Profiles->HandleInputDeviceDisconnected(InputDeviceId);
-		return;
-	}
-	if (ConnectionState == EInputDeviceConnectionState::Connected)
-	{
-		if (ULocalPlayer* Player = GI->FindLocalPlayerFromPlatformUserId(PlatformUserId))
+		if (UPartySubsystem* Party = GI->GetSubsystem<UPartySubsystem>())
 		{
-			if (ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>()) Directory->AssociateInputDevice(Player, InputDeviceId);
+			// Menu disconnects release the profile. During character select/gameplay the slot remains suspended and is intentionally not deleted.
+			if (Party->GetPhase() == EPartyPhase::MainMenu)
+			{
+				if (UPlayerProfileSubsystem* Profiles = GI->GetSubsystem<UPlayerProfileSubsystem>()) Profiles->HandleInputDeviceDisconnected(InputDeviceId);
+			}
+			else Party->RemoveInputDevice(InputDeviceId);
 		}
 	}
+	// Connected devices are deliberately not restored. A reconnect submits a fresh join request and is assigned through ClaimDevice.
 }
+
+bool UPlayerJoinInputSubsystem::HasAssignedProfiles() const
+{
+	if (!bSessionStartedInMainMenu) return false;
+	
+	const UGameInstance* GI = GetGameInstance();
+	const UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	if (!GI || !Party) return false;
+	
+	for (const ULocalPlayer* LocalPlayer : GI->GetLocalPlayers())
+	{
+		if (IsValid(LocalPlayer) && Party->GetProfileId(LocalPlayer).IsValid()) return true;
+	}
+	return false;
+}
+
+bool UPlayerJoinInputSubsystem::ShouldBlockUnassignedKeyboardInput() const
+{
+	if (!bSessionStartedInMainMenu) return false;
+	
+	if (bInputEnabled) return false;
+	const FInputDeviceId DefaultInputDevice = IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+	if (!DefaultInputDevice.IsValid()) return false;
+	const UGameInstance* GI = GetGameInstance();
+	const UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	const FLocalPlayerSessionRecord* Record = Party ? Party->FindPlayerForDevice(DefaultInputDevice) : nullptr;
+	return !Record || !Party->GetProfileId(Record->LocalPlayer.Get()).IsValid();
+}
+
+void UPlayerJoinInputSubsystem::RestoreLandingPageIfNeeded() const
+{
+	if (!bSessionStartedInMainMenu) return;
+	
+	if (!bLandingPageActive && !HasAssignedProfiles())
+	{
+		bLandingPageActive = true;
+		OnReturnToLandingPage.Broadcast();
+	}
+}
+
 bool UPlayerJoinInputSubsystem::HandleKeyDown(const FKeyEvent& Event) const
 {
+	if (!bSessionStartedInMainMenu) return false;
+	
 	const UGameInstance* GI = GetGameInstance();
 	if (!GI) return false;
 	const bool bIsKeyboardDevice = Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
-	ULocalPlayer* InputPlayer = nullptr;
-	if (const ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+	const ULocalPlayer* InputPlayer = nullptr;
+	if (const UPartySubsystem* Party = GI->GetSubsystem<UPartySubsystem>())
 	{
-		if (const FLocalPlayerSessionRecord* Record = Directory->FindPlayerForDevice(Event.GetInputDeviceId())) InputPlayer = Record->LocalPlayer.Get();
+		if (const FLocalPlayerSessionRecord* Record = Party->FindPlayerForDevice(Event.GetInputDeviceId()))InputPlayer = Record->LocalPlayer.Get();
 	}
 	if (!IsValid(InputPlayer)) InputPlayer = bIsKeyboardDevice ? GI->GetLocalPlayerByIndex(0) : GI->FindLocalPlayerFromDeviceId(Event.GetInputDeviceId());
 	if (APlayerController* PC = InputPlayer ? InputPlayer->GetPlayerController(GetWorld()) : nullptr)
@@ -179,37 +321,110 @@ bool UPlayerJoinInputSubsystem::HandleKeyDown(const FKeyEvent& Event) const
 	if (Key == EKeys::Gamepad_FaceButton_Bottom && Profiles->TryCommitProfileNameFromDevice(Event.GetInputDeviceId())) return true;
 	if (Key == EKeys::Gamepad_FaceButton_Right || Key == EKeys::Escape)
 	{
-		if (APlayerController* InputPlayerController = InputPlayer ? InputPlayer->GetPlayerController(GetWorld()) : nullptr; AHUDBase::HandleBackForPlayer(GetWorld(), InputPlayerController)) return true;
+		if (APlayerController* InputPlayerController = InputPlayer ? InputPlayer->GetPlayerController(GetWorld()) : nullptr; AHUDBase::HandleBackForPlayer(GetWorld(), InputPlayerController))
+		{
+			RestoreLandingPageIfNeeded();
+			return true;
+		}
 		
 		// If player has no modal to close, release the profile they have selected
 		return Profiles->HandleCancelInput(Event.GetInputDeviceId());
 	}
 	return Profiles->HandlePreprocessorJoinKeyDown(Event);
 }
+
 bool UPlayerJoinInputSubsystem::ShouldBlockInputForModal(const FInputDeviceId InputDeviceId) const
 {
+	if (!bSessionStartedInMainMenu) return false;
+	
 	const APlayerController* ModalOwner = AHUDBase::GetTopmostModalOwner(GetWorld());
 	if (!IsValid(ModalOwner)) return false;
 	const UGameInstance* GI = GetGameInstance();
-	const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
-	const FLocalPlayerSessionRecord* Record = Directory ? Directory->FindPlayerForDevice(InputDeviceId) : nullptr;
+	const UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	const FLocalPlayerSessionRecord* Record = Party ? Party->FindPlayerForDevice(InputDeviceId) : nullptr;
+	// An unregistered device must be allowed to submit a join request. Only an already claimed player can be blocked by another player's modal widget.
+	if (!Record || !Party->GetProfileId(Record->LocalPlayer.Get()).IsValid()) return false;
 	const ULocalPlayer* InputPlayer = Record ? Record->LocalPlayer.Get() : GI->FindLocalPlayerFromDeviceId(InputDeviceId);
 	return InputPlayer != ModalOwner->GetLocalPlayer();
 }
+
 void UPlayerJoinInputSubsystem::HandleJoinKeyForBlockedModal(const FInputDeviceId InputDeviceId) const
 {
-	if (bInputEnabled) JoinDevice(InputDeviceId);
+	if (!bSessionStartedInMainMenu) return;
+	if (bInputEnabled) (void)JoinDevice(InputDeviceId);
 }
+
 bool UPlayerJoinInputSubsystem::JoinDevice(const FInputDeviceId InputDeviceId) const
 {
+	if (!bSessionStartedInMainMenu) return false;
+	
 	UGameInstance* GI = GetGameInstance();
 	if (!bInputEnabled || !GI || !InputDeviceId.IsValid()) return false;
 	UPlayerProfileSubsystem* Profiles = GI->GetSubsystem<UPlayerProfileSubsystem>();
 	if (!IsValid(Profiles)) return false;
-	if (const ULocalPlayerSessionDirectory* Directory = GI->GetSubsystem<ULocalPlayerSessionDirectory>())
+	UPartySubsystem* Party = GI->GetSubsystem<UPartySubsystem>();
+	if (Party)
 	{
-		if (const FLocalPlayerSessionRecord* Record = Directory->FindPlayerForDevice(InputDeviceId))
+		if (ULocalPlayer* PartyPlayer = nullptr; Party->ClaimDevice(InputDeviceId, PartyPlayer))
 		{
+			Profiles->HandlePlayerJoined(PartyPlayer, InputDeviceId, false);
+			return true;
+		}
+		return false;
+	}
+	if (InputDeviceId == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice())
+	{
+		if (ULocalPlayer* FirstPlayer = GI->GetLocalPlayerByIndex(0))
+		{
+			if (const FLocalPlayerSessionRecord* Record = Party ? Party->FindPlayer(FirstPlayer) : nullptr; (!Record || Record->InputDevices.IsEmpty()) && (!Party || !Party->GetProfileId(FirstPlayer).IsValid()))
+			{
+				IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
+				const FPlatformUserId CurrentUserId = Mapper.GetUserForInputDevice(InputDeviceId);
+				const FPlatformUserId TargetUserId = FirstPlayer->GetPlatformUserId();
+				if (TargetUserId.IsValid() && CurrentUserId != TargetUserId && !Mapper.Internal_ChangeInputDeviceUserMapping(InputDeviceId, TargetUserId, CurrentUserId)) return false;
+				DevicePlatformUsers.Add(InputDeviceId, TargetUserId);
+				GDevicePlatformUsers.Add(InputDeviceId, TargetUserId);
+				Profiles->HandlePlayerJoined(FirstPlayer, InputDeviceId, false);
+				return true;
+			}
+			
+			if (const FLocalPlayerSessionRecord* Record = Party ? Party->FindPlayer(FirstPlayer) : nullptr; Record && !Record->InputDevices.IsEmpty())
+			{
+				if (GI->GetNumLocalPlayers() >= MaxLocalPlayers) return true;
+				const TArray<FInputDeviceId> DevicesToMove = Record->InputDevices;
+				IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
+				FPlatformUserId MovedPlayerUserId = Mapper.GetFirstPlatformUserWithNoInputDevice();
+				if (!MovedPlayerUserId.IsValid() || IsValid(GI->FindLocalPlayerFromPlatformUserId(MovedPlayerUserId))) MovedPlayerUserId = Mapper.AllocateNewUserId();
+				if (!MovedPlayerUserId.IsValid()) return false;
+				for (const FInputDeviceId DeviceId : DevicesToMove)
+				{
+					if (const FPlatformUserId CurrentUserId = Mapper.GetUserForInputDevice(DeviceId); CurrentUserId != MovedPlayerUserId && !Mapper.Internal_ChangeInputDeviceUserMapping(DeviceId, MovedPlayerUserId, CurrentUserId)) return false;
+				}
+				FString Error;
+				ULocalPlayer* MovedPlayer = GI->CreateLocalPlayer(MovedPlayerUserId, Error, true);
+				if (!IsValid(MovedPlayer)) return false;
+				for (const FInputDeviceId DeviceId : DevicesToMove)
+				{
+					DevicePlatformUsers.Add(DeviceId, MovedPlayerUserId);
+					GDevicePlatformUsers.Add(DeviceId, MovedPlayerUserId);
+					Profiles->HandlePlayerJoined(MovedPlayer, DeviceId, true);
+				}
+				const FPlatformUserId FirstPlayerUserId = FirstPlayer->GetPlatformUserId();
+				const FPlatformUserId CurrentKeyboardUserId = Mapper.GetUserForInputDevice(InputDeviceId);
+				if (FirstPlayerUserId.IsValid() && CurrentKeyboardUserId != FirstPlayerUserId && !Mapper.Internal_ChangeInputDeviceUserMapping(InputDeviceId, FirstPlayerUserId, CurrentKeyboardUserId)) return false;
+				DevicePlatformUsers.Add(InputDeviceId, FirstPlayerUserId);
+				GDevicePlatformUsers.Add(InputDeviceId, FirstPlayerUserId);
+				Profiles->HandlePlayerJoined(FirstPlayer, InputDeviceId, false);
+				return true;
+			}
+		}
+	}
+	if (Party)
+	{
+		if (const FLocalPlayerSessionRecord* Record = Party->FindPlayerForDevice(InputDeviceId))
+		{
+			DevicePlatformUsers.Add(InputDeviceId, Record->PlatformUserId);
+			GDevicePlatformUsers.Add(InputDeviceId, Record->PlatformUserId);
 			Profiles->HandlePlayerJoined(Record->LocalPlayer.Get(), InputDeviceId, false);
 			return true;
 		}
@@ -224,31 +439,19 @@ bool UPlayerJoinInputSubsystem::JoinDevice(const FInputDeviceId InputDeviceId) c
 		const FPlatformUserId TargetUserId = FirstPlayer->GetPlatformUserId();
 		if (!TargetUserId.IsValid()) return false;
 		if (CurrentUserId != TargetUserId && !Mapper.Internal_ChangeInputDeviceUserMapping(InputDeviceId, TargetUserId, CurrentUserId)) return false;
+		DevicePlatformUsers.Add(InputDeviceId, TargetUserId);
+		GDevicePlatformUsers.Add(InputDeviceId, TargetUserId);
 		Profiles->HandlePlayerJoined(FirstPlayer, InputDeviceId, false);
 		return true;
 	}
 	
-	if (ULocalPlayer* Player = GI->FindLocalPlayerFromDeviceId(InputDeviceId); IsValid(Player))
+	if (DeviceJoinPolicy == ELocalDeviceJoinPolicy::RespectPlatformUser)
 	{
-		Profiles->HandlePlayerJoined(Player, InputDeviceId, false);
-		return true;
-	}
-	
-	IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
-	FPlatformUserId PlatformUserId = Mapper.GetUserForInputDevice(InputDeviceId);
-	const FPlatformUserId UnpairedUserId = Mapper.GetUserForUnpairedInputDevices();
-	if (!PlatformUserId.IsValid() || PlatformUserId == UnpairedUserId)
-	{
-		const FPlatformUserId OldUserId = PlatformUserId;
-		PlatformUserId = Mapper.GetFirstPlatformUserWithNoInputDevice();
-		if (!PlatformUserId.IsValid()) PlatformUserId = Mapper.AllocateNewUserId();
-		if (!PlatformUserId.IsValid() || !Mapper.Internal_ChangeInputDeviceUserMapping(InputDeviceId, PlatformUserId, OldUserId)) return false;
-	}
-	
-	if (ULocalPlayer* ExistingUserPlayer = GI->FindLocalPlayerFromPlatformUserId(PlatformUserId))
-	{
-		Profiles->HandlePlayerJoined(ExistingUserPlayer, InputDeviceId, false);
-		return true;
+		if (ULocalPlayer* Player = GI->FindLocalPlayerFromDeviceId(InputDeviceId); IsValid(Player))
+		{
+			Profiles->HandlePlayerJoined(Player, InputDeviceId, false);
+			return true;
+		}
 	}
 	if (GI->GetNumLocalPlayers() >= MaxLocalPlayers)
 	{
@@ -256,6 +459,44 @@ bool UPlayerJoinInputSubsystem::JoinDevice(const FInputDeviceId InputDeviceId) c
 		return true;
 	}
 	
+	IPlatformInputDeviceMapper& Mapper = IPlatformInputDeviceMapper::Get();
+	FPlatformUserId PlatformUserId = Mapper.GetUserForInputDevice(InputDeviceId);
+	const FPlatformUserId UnpairedUserId = Mapper.GetUserForUnpairedInputDevices();
+	if (DeviceJoinPolicy == ELocalDeviceJoinPolicy::OnePlayerPerDevice)
+	{
+		const FPlatformUserId OldUserId = PlatformUserId;
+		// GetFirstPlatformUserWithNoInputDevice() changes its answer after a disconnect/reconnect cycle.
+		// Reuse this device's established slot first; otherwise identical devices rotate between local players on each run.
+		const FPlatformUserId* KnownPlatformUser = DevicePlatformUsers.Find(InputDeviceId);
+		if (!KnownPlatformUser) KnownPlatformUser = GDevicePlatformUsers.Find(InputDeviceId);
+		if (const bool bKnownPlatformUserIsOccupied = KnownPlatformUser && KnownPlatformUser->IsValid() && IsValid(GI->FindLocalPlayerFromPlatformUserId(*KnownPlatformUser)); KnownPlatformUser && KnownPlatformUser->IsValid() && !bKnownPlatformUserIsOccupied) PlatformUserId = *KnownPlatformUser;
+		else
+		{
+			PlatformUserId = Mapper.GetFirstPlatformUserWithNoInputDevice();
+			if (!PlatformUserId.IsValid()) PlatformUserId = Mapper.AllocateNewUserId();
+		}
+		if (!PlatformUserId.IsValid()) return false;
+		if (OldUserId != PlatformUserId && !Mapper.Internal_ChangeInputDeviceUserMapping(InputDeviceId, PlatformUserId, OldUserId)) return false;
+	}
+	else if (!PlatformUserId.IsValid() || PlatformUserId == UnpairedUserId)
+	{
+		const FPlatformUserId OldUserId = PlatformUserId;
+		PlatformUserId = Mapper.GetFirstPlatformUserWithNoInputDevice();
+		if (!PlatformUserId.IsValid()) PlatformUserId = Mapper.AllocateNewUserId();
+		if (!PlatformUserId.IsValid()) return false;
+		if (OldUserId != PlatformUserId && !Mapper.Internal_ChangeInputDeviceUserMapping(InputDeviceId, PlatformUserId, OldUserId)) return false;
+	}
+	DevicePlatformUsers.Add(InputDeviceId, PlatformUserId);
+	GDevicePlatformUsers.Add(InputDeviceId, PlatformUserId);
+	
+	if (DeviceJoinPolicy == ELocalDeviceJoinPolicy::RespectPlatformUser)
+	{
+		if (ULocalPlayer* ExistingUserPlayer = GI->FindLocalPlayerFromPlatformUserId(PlatformUserId))
+		{
+			Profiles->HandlePlayerJoined(ExistingUserPlayer, InputDeviceId, false);
+			return true;
+		}
+	}
 	FString Error;
 	ULocalPlayer* NewPlayer = GI->CreateLocalPlayer(PlatformUserId, Error, true);
 	if (!IsValid(NewPlayer))
@@ -265,4 +506,25 @@ bool UPlayerJoinInputSubsystem::JoinDevice(const FInputDeviceId InputDeviceId) c
 	}
 	Profiles->HandlePlayerJoined(NewPlayer, InputDeviceId, true);
 	return true;
+}
+
+bool UPlayerJoinInputSubsystem::IsKeyboardDevelopmentToolKey(const FKey& Key)
+{
+	return Key == EKeys::F6 || Key == EKeys::F10 || Key == EKeys::Tilde;
+}
+
+void UPlayerJoinInputSubsystem::SetOtherPlayersFrozen(const bool bFrozen) const
+{
+	const UGameInstance* GI = GetGameInstance();
+	if (!GI) return;
+	const ULocalPlayer* KeyboardPlayer = GI->GetLocalPlayerByIndex(0);
+	for (const ULocalPlayer* Player : GI->GetLocalPlayers())
+	{
+		if (!IsValid(Player) || Player == KeyboardPlayer) continue;
+		if (APlayerController* PC = Player->GetPlayerController(GetWorld()))
+		{
+			PC->SetIgnoreMoveInput(bFrozen);
+			PC->SetIgnoreLookInput(bFrozen);
+		}
+	}
 }

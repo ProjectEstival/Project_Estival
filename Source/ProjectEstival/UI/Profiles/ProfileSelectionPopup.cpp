@@ -1,6 +1,6 @@
 #include "ProfileSelectionPopup.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "UI/Profiles/PlayerProfileCard.h"
@@ -57,7 +57,11 @@ void UProfileSelectionPopup::SetTargetLocalPlayer(ULocalPlayer* LocalPlayer)
 	bPendingInitialFocus = false;
 	
 	RebuildProfileCards();
-	if (IsValid(LocalPlayer)) Title->SetText(FText::Format(FText::FromString("Player {0}"), FText::AsNumber(LocalPlayer->GetLocalPlayerIndex())));
+	if (IsValid(LocalPlayer))
+	{
+		const UPartySubsystem* Party = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr;
+		if (IsValid(Party)) Title->SetText(FText::Format(FText::FromString("Player {0}"), FText::AsNumber(Party->FindSlot(LocalPlayer)->SlotIndex + 1)));
+	}
 	bPendingInitialFocus = true;
 }
 
@@ -71,7 +75,7 @@ void UProfileSelectionPopup::RebuildProfileCards()
 	}
 	ProfileScrollBox->ClearChildren();
 	SpawnedCards.Reset();
-
+	
 	const UGameInstance* GameInstance = GetGameInstance();
 	const UPlayerProfileSubsystem* ProfileSubsystem = GameInstance ? GameInstance->GetSubsystem<UPlayerProfileSubsystem>() : nullptr;
 	if (!ProfileSubsystem) return;
@@ -155,7 +159,7 @@ void UProfileSelectionPopup::HandleCardLongPressed(UPlayerProfileCard* Card)
 	{
 		if (APlayerController* PC = TargetLocalPlayer->GetPlayerController(GetWorld()))
 		{
-			if (ULocalPlayerSessionDirectory* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr) Directory->FocusWidget(TargetLocalPlayer, OptionsEntryButton);
+			if (UPartySubsystem* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr) Directory->FocusWidget(TargetLocalPlayer, OptionsEntryButton);
 			else OptionsEntryButton->SetUserFocus(PC);
 		}
 	}
@@ -256,7 +260,7 @@ void UProfileSelectionPopup::HandleOptionsEntryReleased() const
 	if (!IsValid(TargetLocalPlayer) || !IsValid(EditButton)) return;
 	if (APlayerController* PC = TargetLocalPlayer->GetPlayerController(GetWorld()))
 	{
-		if (ULocalPlayerSessionDirectory* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr) Directory->FocusWidget(TargetLocalPlayer, EditButton);
+		if (UPartySubsystem* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr) Directory->FocusWidget(TargetLocalPlayer, EditButton);
 		else EditButton->SetUserFocus(PC);
 	}
 }
@@ -279,9 +283,7 @@ bool UProfileSelectionPopup::HandleBack_Implementation(APlayerController* Instig
 		return true;
 	}
 	
-	// The first player's profile is mandatory and its popup must remain open until selection
-	const UPlayerProfileSubsystem* Profiles = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPlayerProfileSubsystem>() : nullptr;
-	return Profiles && Profiles->IsMandatoryProfilePlayer(TargetLocalPlayer);
+	return false;
 }
 void UProfileSelectionPopup::OnBackPopped_Implementation(APlayerController* Instigator)
 {

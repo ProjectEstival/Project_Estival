@@ -10,6 +10,10 @@
 #include "Algo/Sort.h"
 #include "DrawDebugHelpers.h"
 #include "Systems/Mike/Combat/Loadouts/AimComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Systems/Core/Characters/PlayerBase.h"
+#include "Systems/Core/GameModes/DungeonGameMode.h"
 
 // ---------- Watch Phase ------------
 
@@ -99,6 +103,58 @@ static FAutoConsoleCommandWithWorldAndArgs BossSetHealthCommand(
 	TEXT("Estival.Boss.SetHealth"),
 	TEXT("Sets every boss's health to a percent, 0-100. Example: Estival.Boss.SetHealth 50"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&BossSetHealth));
+
+
+// Estival.Boss.GoToArena: the whole party goes to the actor tagged ArenaEntry insteal of ringing the bell for testing
+static void BossGoToArena(UWorld* World)
+{
+	if (!World)
+	{
+		return;
+	}
+
+	// the same spot the bell uses
+	TArray<AActor*> Entries;
+	UGameplayStatics::GetAllActorsWithTag(World, TEXT("ArenaEntry"), Entries);
+	
+	const FTransform Entry = Entries[0]->GetActorTransform();
+	
+	TArray<APlayerBase*> Party;
+	if (const ADungeonGameMode* GameMode = World->GetAuthGameMode<ADungeonGameMode>())
+	{
+		Party = GameMode->GetParty();
+	}
+	else
+	{
+		for (TActorIterator<APlayerBase> It(World); It; ++It)
+		{
+			Party.Add(*It);
+		}
+	}
+
+	// spawn in a row apart like the game mode does at the start of a floor
+	const FVector Right = Entry.GetRotation().GetRightVector();
+	for (int32 i = 0; i < Party.Num(); i++)
+	{
+		if (!Party[i])
+		{
+			continue;
+		}
+
+		const FVector Spot = Entry.GetLocation() + Right * ((i - (Party.Num() - 1) / 2.f) * 150.f);
+		if (!Party[i]->TeleportTo(Spot, Entry.Rotator()))
+		{
+			// no free space there teleport anyway
+			Party[i]->TeleportTo(Spot, Entry.Rotator(), false, true);
+		}
+	}
+}
+
+// registers the command when the game module loads
+static FAutoConsoleCommandWithWorld BossGoToArenaCommand(
+	TEXT("Estival.Boss.GoToArena"),
+	TEXT("Teleports the party to the actor tagged ArenaEntry, like ringing the bell."),
+	FConsoleCommandWithWorldDelegate::CreateStatic(&BossGoToArena));
 #endif
 
 
@@ -236,6 +292,21 @@ EStateTreeRunStatus FBossUseAbilityTask::Tick(FStateTreeExecutionContext& Contex
 	// fired: wait until the ability is over
 	if (Character->GetLoadout()->IsBusy())
 	{
+		// abilities with late effects (Charge) should follow the target
+		if (InstanceData.bAimAtLocation && InstanceData.bKeepAiming)
+		{
+			// while a dash moves the body aim the way it goes.
+			// between dashes: aim at the target again
+			const FVector Velocity = Character->GetVelocity();
+			if (Character->GetCharacterMovement()->HasRootMotionSources() && !Velocity.IsNearlyZero())
+			{
+				Character->GetAim()->SetAimDirection(Velocity);
+			}
+			else
+			{
+				Character->GetAim()->SetAimLocation(InstanceData.AimLocation);
+			}
+		}
 		return EStateTreeRunStatus::Running;
 	}
 

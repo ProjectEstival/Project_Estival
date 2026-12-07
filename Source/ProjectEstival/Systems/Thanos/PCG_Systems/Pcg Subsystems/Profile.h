@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "FMODEvent.h"
 #include "Engine/DataAsset.h"
 #include "Profile.generated.h"
 
@@ -17,6 +18,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Rooms", meta = (RequiredAssetDataTags = "RowStructure=/Script/ProjectEstival.RoomRow"))
 	TObjectPtr<UDataTable> RoomTable;
 
+	UPROPERTY(EditAnywhere, Category = "Music", meta = (ClampMin = 1))
+	TObjectPtr<UFMODEvent> Music;
+	
 	//Cells on world X/Y
 	UPROPERTY(EditAnywhere, Category = "Grid", meta = (ClampMin = 1))
 	FIntPoint GridSize = FIntPoint(5, 5);

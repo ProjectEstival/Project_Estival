@@ -1,6 +1,6 @@
 #include "UI/InGame/PlayerCard.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSaveGame.h"
 #include "Systems/Core/Characters/CharacterBase.h"
@@ -44,7 +44,7 @@ void UPlayerCard::InitializeCard(APlayerBase* InPlayer, const int32 InPartyIndex
 	const UGameInstance* GameInstance = GetGameInstance();
 	const APlayerController* PlayerController = Player ? Cast<APlayerController>(Player->GetController()) : nullptr;
 	ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
-	if (const ULocalPlayerSessionDirectory* Directory = GameInstance ? GameInstance->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr; Directory && LocalPlayer)
+	if (const UPartySubsystem* Directory = GameInstance ? GameInstance->GetSubsystem<UPartySubsystem>() : nullptr; Directory && LocalPlayer)
 	{
 		const UPlayerProfileSubsystem* Profiles = GameInstance->GetSubsystem<UPlayerProfileSubsystem>();
 		if (const UPlayerProfileSaveGame* Profile = Profiles ? Profiles->GetProfile(LocalPlayer) : nullptr; Profile && !Profile->Profile.ProfileName.IsEmpty()) ProfileName = FText::FromString(Profile->Profile.ProfileName);
@@ -122,14 +122,6 @@ void UPlayerCard::NativeDestruct()
 
 void UPlayerCard::OnResourceChanged(const FGameplayTag Stat, const float NewValue, const float OldValue, const float MaxValue) const
 {
-	if (Stat.MatchesTagExact(TagDefinitions::Stats_Resources_Health) && HealthBar)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Health"));
-		HealthBar.Get()->SetPercent(NewValue / MaxValue);
-	}
-	else if (Stat.MatchesTagExact(TagDefinitions::Stats_Resources_Corruption) && CorruptionBar)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("Corruption"));
-		CorruptionBar.Get()->SetPercent(NewValue / MaxValue);
-	}
+	if (Stat.MatchesTagExact(TagDefinitions::Stats_Resources_Health) && HealthBar) HealthBar.Get()->SetPercent(NewValue / MaxValue);
+	else if (Stat.MatchesTagExact(TagDefinitions::Stats_Resources_Corruption) && CorruptionBar) CorruptionBar.Get()->SetPercent(NewValue / MaxValue);
 }

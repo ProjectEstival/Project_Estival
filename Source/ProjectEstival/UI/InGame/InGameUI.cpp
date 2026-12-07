@@ -1,6 +1,6 @@
 #include "UI/InGame/InGameUI.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/GameModes/DungeonGameMode.h"
 #include "Systems/Core/Characters/PlayerBase.h"
 #include "GameFramework/PlayerController.h"
@@ -44,7 +44,7 @@ void UInGameUI::InitializePlayerCards()
 	if (!GameMode) return;
 	
 	const TArray<APlayerBase*> Party = GameMode->GetParty();
-	const ULocalPlayerSessionDirectory* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	const UPartySubsystem* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr;
 	TSet<int32> UsedColorSlots;
 	if (Directory && GetGameInstance())
 	{

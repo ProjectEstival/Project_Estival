@@ -19,8 +19,6 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Onboarding")
 	FOnboardingQueuePlayerChanged OnCurrentPlayerChanged;
 	
-	void SetMandatoryPlayer(ULocalPlayer* LocalPlayer);
-	bool IsMandatoryPlayer(const ULocalPlayer* LocalPlayer) const;
 	void Enqueue(ULocalPlayer* LocalPlayer);
 	void CompleteCurrent(ULocalPlayer* LocalPlayer);
 	void CancelCurrent(ULocalPlayer* LocalPlayer);
@@ -33,6 +31,5 @@ private:
 	TArray<TObjectPtr<ULocalPlayer>> PendingPlayers;
 	UPROPERTY()
 	TObjectPtr<ULocalPlayer> CurrentPlayer;
-	TWeakObjectPtr<ULocalPlayer> MandatoryPlayer;
 	void AdvanceIfIdle();
 };

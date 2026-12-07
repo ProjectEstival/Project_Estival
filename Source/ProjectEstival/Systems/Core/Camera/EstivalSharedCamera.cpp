@@ -4,6 +4,8 @@
 #include "Systems/Core/Camera/EstivalSharedCamera.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/GameInstance.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -12,6 +14,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Systems/Core/Camera/EstivalOffscreenBlipsWidget.h"
+#include "Systems/Core/Audio/AudioManager.h"
 
 // Sets default values
 AEstivalSharedCamera::AEstivalSharedCamera()
@@ -23,6 +26,10 @@ AEstivalSharedCamera::AEstivalSharedCamera()
  	PrimaryActorTick.TickGroup = TG_PostPhysics;
 	
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("FocusPoint"));
+
+	SharedAudioListener = CreateDefaultSubobject<USceneComponent>(TEXT("SharedAudioListener"));
+	SharedAudioListener->SetupAttachment(RootComponent);
+	SharedAudioListener->SetAbsolute(true, true, true);
 	
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);	
@@ -45,9 +52,16 @@ AEstivalSharedCamera::AEstivalSharedCamera()
 void AEstivalSharedCamera::BeginPlay()
 {
 	Super::BeginPlay();
+	AudioManager = UGameInstance::GetSubsystem<UAudioManager>(GetGameInstance());
 	
 	// disabling split screen
 	UGameplayStatics::SetForceDisableSplitscreen(this, true);
+
+	// Register the shared listener before configuring controller audio.
+	if (AudioManager)
+	{
+		AudioManager->RegisterSharedAudioListener(SharedAudioListener);
+	}
 	
 	for (FConstPlayerControllerIterator It = GetWorld()-> GetPlayerControllerIterator(); It; ++It)
 	{
@@ -73,12 +87,17 @@ void AEstivalSharedCamera::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	UpdateCamera(DeltaTime, false);
-
 }
 
 void AEstivalSharedCamera::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	FGameModeEvents::GameModePostLoginEvent.Remove(PostLoginHandle);
+	if (IsValid(AudioManager))
+	{
+		AudioManager->UnregisterSharedAudioListener(SharedAudioListener);
+	}
+	AudioManager = nullptr;
+	AudioConfiguredControllers.Empty();
 	
 	// the blips belong to this camera, so remove them with it
 	if (BlipsWidget)
@@ -108,6 +127,10 @@ void AEstivalSharedCamera::TakeOverview(APlayerController* PlayerController)
 	// by default every Possess (spawn, revive) moves the view back to the pawn
 	PlayerController->bAutoManageActiveCameraTarget = false;
 	PlayerController->SetViewTarget(this);
+	if (AudioManager && AudioManager->SetAudioListener(PlayerController, SharedAudioListener))
+	{
+		AudioConfiguredControllers.Add(PlayerController);
+	}
 }
 
 
@@ -207,6 +230,42 @@ void AEstivalSharedCamera::UpdateCamera(float DeltaSeconds, bool bSnap)
 	const FVector NewFocus = bSnap ? TargetFocus : FMath::VInterpTo(GetActorLocation(), TargetFocus, DeltaSeconds, FollowSpeed);
 	SetActorLocation(NewFocus);
 
+	FVector AudioFocus = NewFocus;
+	FRotator AudioRotation(0.f, Camera->GetComponentRotation().Yaw, 0.f);
+	
+	// TEMP HACK. CHRISTINA VGALTO OTAN FEREIS TIN KANONIKI KAMERA ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	{
+		static const FName ArenaClass(TEXT("BP_BossArena_C"));
+		static const FName ArenaPackage(TEXT("/Game/Estival/AI/Boss/Fenrir/BP_BossArena"));
+		APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0);
+		AActor* ViewTarget = Controller ? Controller->GetViewTarget() : nullptr;
+		if (IsValid(ViewTarget) && ViewTarget->GetClass()->GetFName() == ArenaClass
+			&& ViewTarget->GetClass()->GetOuter()->GetFName() == ArenaPackage)
+		{
+			const UCameraComponent* ArenaCamera = ViewTarget->FindComponentByClass<UCameraComponent>();
+			if (ArenaCamera && ArenaCamera->IsActive())
+			{
+				const FVector Direction = ArenaCamera->GetForwardVector();
+				if (Direction.Z < -0.01f)
+				{
+					const FVector CameraLocation = ArenaCamera->GetComponentLocation();
+					const double Distance = (AudioFocus.Z - CameraLocation.Z) / Direction.Z;
+					if (Distance >= 0.0 && Distance <= 100000.0)
+					{
+						AudioFocus = CameraLocation + Direction * Distance;
+						AudioRotation = FRotator(0.f, ArenaCamera->GetComponentRotation().Yaw, 0.f);
+					}
+				}
+			}
+		}
+	}
+	// END TEMP FENRIR PATENTA ~~~~~~~~~~~~~~~~~~~~~
+
+	const FVector AudioTarget = AudioFocus + FVector(0.f, 0.f, AudioListenerHeightOffset);
+	const FVector AudioLocation = bSnap ? AudioTarget : FMath::VInterpTo(SharedAudioListener->GetComponentLocation(), AudioTarget, DeltaSeconds, AudioListenerFollowSpeed);
+	SharedAudioListener->SetWorldLocation(AudioLocation);
+	SharedAudioListener->SetWorldRotation(AudioRotation);
+
 	// pull back or move in until everyone fits around the new focus
 	const float TargetDistance = ComputeRequiredDistance(NewFocus, FramedActors);
 	const float CurrentDistance = CameraBoom->TargetArmLength;
@@ -218,6 +277,7 @@ void AEstivalSharedCamera::UpdateCamera(float DeltaSeconds, bool bSnap)
 	{
 		// yellow = where the camera looks, green = fits at Max Distance, red = doesn't
 		DrawDebugSphere(GetWorld(), NewFocus, 30.f, 12, FColor::Yellow);
+		DrawDebugSphere(GetWorld(), SharedAudioListener->GetComponentLocation(), 25.f, 12, FColor::Cyan);
 		for (const AActor* Actor : FramedActors)
 		{
 			const FColor Color = CanFrameLocation(Actor->GetActorLocation()) ? FColor::Green : FColor::Red;

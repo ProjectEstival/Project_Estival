@@ -4,7 +4,7 @@
 #include "Systems/Core/Profiles/PlayerProfileRepository.h"
 #include "Systems/Core/Profiles/PlayerOnboardingQueue.h"
 #include "Systems/Core/Input/PlayerJoinInputSubsystem.h"
-#include "Systems/Core/Characters/PlayerBase.h"
+#include "GameFramework/InputDeviceSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/EditableText.h"
 #include "Components/Widget.h"
@@ -75,6 +75,15 @@ void UPlayerProfileSubsystem::HandlePlayerJoined(ULocalPlayer* LocalPlayer, cons
         if (UPartySubsystem* Directory = GI->GetSubsystem<UPartySubsystem>()) Directory->AssociateInputDevice(LocalPlayer, InputDeviceId);
     }
     EnqueuePlayer(LocalPlayer);
+	
+	// Set Device Type for Input Prompts
+	if (const UInputDeviceSubsystem* InputDeviceSubsystem = UInputDeviceSubsystem::Get())
+	{
+		EInputPromptDevice DeviceType = EInputPromptDevice::Xbox;
+		if (InputDeviceId == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice()) DeviceType = EInputPromptDevice::KeyboardMouse;
+		else if (const FString DeviceName = InputDeviceSubsystem->GetInputDeviceHardwareIdentifier(InputDeviceId).HardwareDeviceIdentifier.ToString(); DeviceName.Contains(TEXT("DualSense"), ESearchCase::IgnoreCase) || DeviceName.Contains(TEXT("DualShock"), ESearchCase::IgnoreCase)) DeviceType = EInputPromptDevice::PlayStation;
+		if (UPartySubsystem* Party = GetGameInstance()->GetSubsystem<UPartySubsystem>()) Party->SetPromptDevice(LocalPlayer, DeviceType);
+	}
 }
 void UPlayerProfileSubsystem::HandleInputDeviceDisconnected(const FInputDeviceId InputDeviceId)
 {

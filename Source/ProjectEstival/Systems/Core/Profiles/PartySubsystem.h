@@ -4,14 +4,16 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "InputCoreTypes.h"
 #include "CoreMinimal.h"
+#include "UI/InputPromptData.h"
 
 #include "PartySubsystem.generated.h"
 
-class APlayerBase;
+enum class EInputPromptDevice : uint8;
 class APlayerController;
 class ULocalPlayer;
-class UWidget;
+class APlayerBase;
 class FSlateUser;
+class UWidget;
 
 UENUM(BlueprintType)
 enum class EPartySlotState : uint8
@@ -29,8 +31,9 @@ enum class EPartyPhase : uint8
 	Gameplay
 };
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FPartyLandingPageEvent);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnPromptDeviceChanged, ULocalPlayer*, EInputPromptDevice);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FPartySlotChanged, int32, SlotIndex);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FPartyLandingPageEvent);
 
 struct FLocalPlayerSessionRecord
 {
@@ -63,6 +66,8 @@ struct PROJECTESTIVAL_API FPartySlot
 	FPlatformUserId PlatformUserId;
 	TWeakObjectPtr<UWidget> FocusedWidget;
 	bool bHasInputDevice = false;
+	
+	EInputPromptDevice DeviceType = EInputPromptDevice::Xbox;
 };
 
 // Single authority for the four logical couch-co-op players
@@ -99,7 +104,7 @@ public:
 	TArray<FPartySlot*> GetClaimedSlots();
 	bool ClaimDevice(FInputDeviceId DeviceId, ULocalPlayer*& OutLocalPlayer);
 	
-	/** Releases a menu player and compacts logical slots while preserving slot 0's local player. */
+	// Releases a menu player and compacts logical slots while preserving slot 0's local player.
 	void ReleaseMenuPlayer(ULocalPlayer* LocalPlayer);
 	void SetPhase(EPartyPhase NewPhase);
 	void SetSelectedCharacter(int32 SlotIndex, TSubclassOf<APlayerBase> Character);
@@ -129,6 +134,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Party|Character Select")
 	TSubclassOf<APlayerBase> GetSelectedCharacterForPlayer(APlayerController* PC) const;
 	TMap<TObjectPtr<ULocalPlayer>, TSubclassOf<APlayerBase>> SelectedCharacters;
+	
+	// Input Prompts
+	EInputPromptDevice GetPromptDevice(const ULocalPlayer* Player) const;
+	void SetPromptDevice(ULocalPlayer* Player, EInputPromptDevice Device);
+	FOnPromptDeviceChanged OnPromptDeviceChanged;
+	UFUNCTION(BlueprintCallable, Category = "Input Prompts")
+	bool GetInputPromptSetForPlayer(const ULocalPlayer* LocalPlayer, FInputPromptSet& OutPromptSet) const;
 	
 private:
 	static constexpr int32 MaxPartySlots = 4;

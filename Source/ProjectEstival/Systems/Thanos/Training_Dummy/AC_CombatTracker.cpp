@@ -98,4 +98,3 @@ FFightSummary UAC_CombatTracker::MakeSummary() const {
 	Summary.HealingPerSecond = GetHealingPerSecond();
 	return Summary;
 }
-

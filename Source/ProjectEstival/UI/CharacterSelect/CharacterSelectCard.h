@@ -2,6 +2,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "CoreMinimal.h"
+#include "UI/InputPromptData.h"
 
 #include "CharacterSelectCard.generated.h"
 
@@ -32,11 +33,12 @@ public:
 	void InitializeCard(int32 InCharacterIndex, const FText& InTitle);
 	void SetCharacterTitle(const FText& InTitle) const;
 	void SetProfile(const FText& InProfileName, const FLinearColor& InProfileColor) const;
+	void SetInputPrompts(const FInputPromptSet& PromptSet) const;
 	void SetLoadout(const ULoadout* InLoadout);
 	void SetAbilities(const TArray<FCharacterSelectAbilityInfo>& InAbilities);
 	void SetSelected(bool bInSelected);
 	void SetTargeted(bool bInTargeted);
-	void SetPlayerAssigned(bool bIsAssigned);
+	void SetPlayerAssigned(bool bIsAssigned) const;
 	void FocusAbility(int32 AbilityIndex, APlayerController* PlayerController);
 	int32 GetFocusedAbilityIndex() const { return FocusedAbilityIndex; }
 	int32 GetCharacterIndex() const { return CharacterIndex; }
@@ -64,6 +66,10 @@ private:
 	TObjectPtr<UWidget> AIView; // What to show if an NPC will be assigned to this card
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> CharacterTitle;
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UImage> PrevChar;
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UImage> NextChar;
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> ProfileText;
 	UPROPERTY(meta = (BindWidgetOptional))

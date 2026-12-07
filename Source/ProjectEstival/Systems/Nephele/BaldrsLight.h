@@ -3,14 +3,15 @@
 #include "Systems/Core/Characters/PlayerBase.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
-#include "GameplayTagContainer.h"
 #include "GameFramework/Actor.h"
 #include "CoreMinimal.h"
 
 #include "BaldrsLight.generated.h"
 
-class ACharacter;
+class UNiagaraComponent;
+class UNiagaraSystem;
 class ADungeonGameMode;
+class ACharacter;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FBaldrsLightPlayerEvent, ACharacter*, Player);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FBaldrsLightPlayerDamagedEvent, ACharacter*, Player, float, Damage);
@@ -49,6 +50,12 @@ public:
 	float LightRadius = 400.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Baldr's Light", meta = (ClampMin = "0.0"))
 	float MovementSpeed = 5.0f;
+	
+	// VFX
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Baldr's Light")
+	TObjectPtr<UNiagaraComponent> AuraComp;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Baldr's Light")
+	TObjectPtr<UNiagaraComponent> RingComp;
 	
 	// Lantern model
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Baldr's Light|Visuals")

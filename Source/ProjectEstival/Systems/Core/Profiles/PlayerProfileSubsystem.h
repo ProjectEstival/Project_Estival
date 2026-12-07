@@ -89,5 +89,5 @@ private:
     bool IsProfileTaken(const FGuid& ProfileId) const;
     bool AssignProfile(ULocalPlayer* LocalPlayer, const FGuid& ProfileId) const;
     void ReleaseProfile(ULocalPlayer* LocalPlayer) const;
-	void CompactPlayersAfterDisconnect(ULocalPlayer* DisconnectedPlayer);
+	void CompactPlayersAfterDisconnect(ULocalPlayer* LeavingPlayer);
 };

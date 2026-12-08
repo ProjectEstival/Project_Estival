@@ -55,6 +55,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	TObjectPtr<UAnimMontage> Montage;
 
+	/** Start the montage when the ability commits, instead of when it starts (e.g. aim first, then run). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation", meta = (EditCondition = "bCommitOnRelease", EditConditionHides))
+	bool bMontageOnCommit = false;
+
 	/** When the character turns to the aim. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	EAbilityFacing Facing = EAbilityFacing::None;

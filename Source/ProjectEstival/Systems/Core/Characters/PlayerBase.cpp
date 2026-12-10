@@ -51,6 +51,22 @@ void APlayerBase::PostInitializeComponents()
 	}
 }
 
+void APlayerBase::BeginPlay()
+{
+	Super::BeginPlay();
+	
+	OnDeath.AddDynamic(this, &APlayerBase::HandleDeath);
+	OnRevived.AddDynamic(this, &APlayerBase::HandleRevived);
+}
+
+void APlayerBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	OnDeath.RemoveDynamic(this, &APlayerBase::HandleDeath);
+	OnRevived.RemoveDynamic(this, &APlayerBase::HandleRevived);
+	
+	Super::EndPlay(EndPlayReason);
+}
+
 void APlayerBase::SetPlayerColor(const FLinearColor& Color)
 {
 	if (!ColorRing) return;
@@ -67,4 +83,28 @@ void APlayerBase::StartInteract()
 void APlayerBase::StopInteract()
 {
 	InteractionComponent->StopInteract();
+}
+
+void APlayerBase::HandleDeath()
+{
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (!DeathMontage || !AnimInstance) return;
+	if (AnimInstance->Montage_Play(DeathMontage, 1) <= 0.f) return;
+
+	FOnMontageEnded BlendingOut = FOnMontageEnded::CreateUObject(this, &APlayerBase::HandleDeathAnimEnd);
+	AnimInstance->Montage_SetEndDelegate(BlendingOut, DeathMontage);
+}
+
+void APlayerBase::HandleRevived()
+{	
+	GetMesh()->SetEnableAnimation(true);
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (!DeathMontage || !AnimInstance) return;
+	AnimInstance->Montage_Stop(0, DeathMontage);
+}
+
+void APlayerBase::HandleDeathAnimEnd(UAnimMontage* Montage, bool bInterupted)
+{
+	if (Montage != DeathMontage || bInterupted) return;
+	GetMesh()->SetEnableAnimation(false);
 }

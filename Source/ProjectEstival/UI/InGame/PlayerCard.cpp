@@ -13,6 +13,9 @@
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/HorizontalBox.h"
 #include "Components/Image.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -27,6 +30,7 @@ void UPlayerCard::InitializeCard(APlayerBase* InPlayer, const int32 InPartyIndex
 	const ULoadoutComponent* LoadoutComponent = Player ? Player->GetLoadout() : nullptr;
 	const ULoadout* Loadout = LoadoutComponent ? LoadoutComponent->GetLoadout() : nullptr;
 	if (CharacterTitle) CharacterTitle->SetText(Loadout ? Loadout->DisplayName : FText::GetEmpty());
+	SetAvatar(Loadout ? Loadout->Icon : nullptr);
 	
 	static const FName AbilitySlotNames[] = { TEXT("Ability.First"), TEXT("Ability.Second"), TEXT("Ability.Third"), TEXT("Ability.Fourth"), TEXT("Ability.Potion") };
 	AbilitySlotTags.Reset(UE_ARRAY_COUNT(AbilitySlotNames));
@@ -54,6 +58,52 @@ void UPlayerCard::InitializeCard(APlayerBase* InPlayer, const int32 InPartyIndex
 	if (CardBorder) CardBorder->SetBrushColor(ProfileColor);
 	if (TagBorder) TagBorder->SetBrushColor(ProfileColor);
 	if (TagColor) TagColor->SetColorAndOpacity(ProfileColor);
+}
+
+void UPlayerCard::SetMirrored(const bool bMirror) const
+{
+	if (HorizontalLayout) HorizontalLayout.Get()->SetFlowDirectionPreference(bMirror ? EFlowDirectionPreference::RightToLeft : EFlowDirectionPreference::LeftToRight);
+}
+void UPlayerCard::SetCardAlignment(const FVector2D& Alignment) const
+{
+	if (!CardPanel) return;
+	if (UCanvasPanelSlot* CardPanelSlot = Cast<UCanvasPanelSlot>(CardPanel->Slot))
+	{
+		CardPanelSlot->SetAnchors(FAnchors(0.0f, 0.0f));
+		CardPanelSlot->SetAlignment(Alignment);
+	}
+}
+
+void UPlayerCard::SetAvatar(UTexture2D* Icon)
+{
+	if (!Avatar) return;
+	
+	if (!Icon)
+	{
+		Avatar->SetVisibility(ESlateVisibility::Hidden);
+		return;
+	}
+	
+	if (!AvatarMaterial)
+	{
+		UMaterialInterface* BaseMaterial = Cast<UMaterialInterface>(Avatar->GetBrush().GetResourceObject());
+		if (!BaseMaterial)
+		{
+			Avatar->SetVisibility(ESlateVisibility::Hidden);
+			return;
+		}
+		
+		AvatarMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+		if (!AvatarMaterial)
+		{
+			Avatar->SetVisibility(ESlateVisibility::Hidden);
+			return;
+		}
+		Avatar->SetBrushFromMaterial(AvatarMaterial);
+	}
+	
+	AvatarMaterial->SetTextureParameterValue(TEXT("Texture"), Icon);
+	Avatar->SetVisibility(ESlateVisibility::Visible);
 }
 
 void UPlayerCard::SetAbilityIcon(const int32 AbilityIndex, UTexture2D* Icon)

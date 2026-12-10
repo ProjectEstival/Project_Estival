@@ -61,15 +61,14 @@ public:
 		const UPlayerJoinInputSubsystem* PinnedOwner = Owner.Get();
 		if (!IsValid(PinnedOwner)) return false;
 		if (IsUnrealConsoleActive()) return false;
-		if (Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice() && PinnedOwner->IsKeyboardDevelopmentToolKey(Event.GetKey()))
-		{
-			PinnedOwner->SetOtherPlayersFrozen(true);
-			return false; // The bug reporter/console/log viewer must receive the key.
-		}
-		if (Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice() && PinnedOwner->ShouldBlockUnassignedKeyboardInput()) return true;
+		
+		const bool bIsKeyboard = Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+		// The bug reporter/console/log viewer must receive the key.
+		if (bIsKeyboard && PinnedOwner->IsKeyboardDevelopmentToolKey(Event.GetKey())) return false; 
+		if (bIsKeyboard && PinnedOwner->ShouldBlockUnassignedKeyboardInput()) return true;
 		if (PinnedOwner->ShouldBlockInputForModal(Event.GetInputDeviceId()))
 		{
-			if (Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice())
+			if (bIsKeyboard)
 			{
 				if (const UGameInstance* GI = PinnedOwner->GetGameInstance())
 				{
@@ -93,13 +92,10 @@ public:
 	{
 		const UPlayerJoinInputSubsystem* PinnedOwner = Owner.Get();
 		if (IsUnrealConsoleActive()) return false;
-		if (IsValid(PinnedOwner) && Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice() && PinnedOwner->IsKeyboardDevelopmentToolKey(Event.GetKey()))
-		{
-			PinnedOwner->SetOtherPlayersFrozen(false);
-			return false;
-		}
-		if (IsValid(PinnedOwner) && Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice() && PinnedOwner->ShouldBlockUnassignedKeyboardInput()) return true;
-		if (IsValid(PinnedOwner) && Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice())
+		const bool bIsKeyboard = IsValid(PinnedOwner) && Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+		if (bIsKeyboard && PinnedOwner->IsKeyboardDevelopmentToolKey(Event.GetKey())) return false;
+		if (bIsKeyboard && PinnedOwner->ShouldBlockUnassignedKeyboardInput()) return true;
+		if (bIsKeyboard)
 		{
 			if (const UGameInstance* GI = PinnedOwner->GetGameInstance())
 			{
@@ -143,6 +139,7 @@ void UPlayerJoinInputSubsystem::HandleGameModeInitialized(AGameModeBase* GameMod
 	if (!bSessionStartedInMainMenu) return;
 	
 	ConnectionChangeHandle = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddUObject(this, &UPlayerJoinInputSubsystem::HandleDeviceConnectionChange);
+	ConsoleStateHandle = UConsole::OnConsoleActivationStateChanged.AddUObject(this, &UPlayerJoinInputSubsystem::SetOtherPlayersFrozen);
 	
 	if (!FSlateApplication::IsInitialized()) return;
 	
@@ -169,8 +166,10 @@ void UPlayerJoinInputSubsystem::Deinitialize()
 	}
 	
 	if (ConnectionChangeHandle.IsValid()) IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().Remove(ConnectionChangeHandle);
-	
 	ConnectionChangeHandle = FDelegateHandle();
+	
+	if (ConsoleStateHandle.IsValid()) UConsole::OnConsoleActivationStateChanged.Remove(ConsoleStateHandle);
+	ConsoleStateHandle = FDelegateHandle();
 	
 	if (FSlateApplication::IsInitialized() && InputProcessor.IsValid()) FSlateApplication::Get().UnregisterInputPreProcessor(InputProcessor);
 	
@@ -513,8 +512,11 @@ bool UPlayerJoinInputSubsystem::IsKeyboardDevelopmentToolKey(const FKey& Key)
 	return Key == EKeys::F6 || Key == EKeys::F10 || Key == EKeys::Tilde;
 }
 
-void UPlayerJoinInputSubsystem::SetOtherPlayersFrozen(const bool bFrozen) const
+void UPlayerJoinInputSubsystem::SetOtherPlayersFrozen(const bool bFrozen)
 {
+	if (bOtherPlayersFrozen == bFrozen) return;
+	bOtherPlayersFrozen = bFrozen;
+	
 	const UGameInstance* GI = GetGameInstance();
 	if (!GI) return;
 	const ULocalPlayer* KeyboardPlayer = GI->GetLocalPlayerByIndex(0);

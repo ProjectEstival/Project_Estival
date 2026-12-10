@@ -4,6 +4,11 @@
 #include "EnemyAIController.h"
 #include "Systems/Maria/Pooling System/ActorPoolSubsystem.h"
 
+AEnemyBaseCharacter::AEnemyBaseCharacter(const FObjectInitializer& ObjectInitializer)
+{
+	PrimaryActorTick.bStartWithTickEnabled = false;
+}
+
 void AEnemyBaseCharacter::BeginPlay()
 {
 	Super::BeginPlay();

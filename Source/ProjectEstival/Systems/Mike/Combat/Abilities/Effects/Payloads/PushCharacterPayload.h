@@ -21,9 +21,13 @@ class PROJECTESTIVAL_API UPushCharacterPayload : public UAbilityEffectPayload
 	GENERATED_BODY()
 	
 protected:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Knockback", meta = (Units = "cm"))
-	float KnockbackDistance = 1000;
-	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Knockback", meta = (ClampMin = 0, Units = "cm"))
+	float KnockbackDistance = 250.f;
+
+	/** How long the push takes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Knockback", meta = (ClampMin = 0.05, Units = "s"))
+	float Duration = 0.2f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Knockback")
 	EPushDirection PushDirection = EPushDirection::AwayFromOrigin;
 	

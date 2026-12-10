@@ -3,8 +3,10 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
 #include "Systems/Core/Characters/PlayerBase.h"
+#include "Systems/Core/EstivalGameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "EnhancedInputSubsystems.h"
+#include "Kismet/GameplayStatics.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Components/Widget.h"
@@ -17,7 +19,6 @@ UPartySubsystem::UPartySubsystem()
 	PlayerSlotColors.Add(2, FLinearColor(0.05f, 0.8f, 0.12f));
 	PlayerSlotColors.Add(3, FLinearColor(1.0f, 0.78f, 0.02f));
 }
-
 void UPartySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -29,7 +30,6 @@ void UPartySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		RefreshSlotColor(Index);
 	}
 }
-
 void UPartySubsystem::Deinitialize()
 {
 	Players.Reset();
@@ -38,16 +38,6 @@ void UPartySubsystem::Deinitialize()
 	Slots.Reset();
 	
 	Super::Deinitialize();
-}
-
-const FPartySlot* UPartySubsystem::FindSlot(const int32 SlotIndex) const
-{
-	return Slots.IsValidIndex(SlotIndex) ? &Slots[SlotIndex] : nullptr;
-}
-
-FPartySlot* UPartySubsystem::FindSlot(const int32 SlotIndex)
-{
-	return Slots.IsValidIndex(SlotIndex) ? &Slots[SlotIndex] : nullptr;
 }
 
 int32 UPartySubsystem::FindSlotIndex(const ULocalPlayer* LocalPlayer) const
@@ -59,17 +49,22 @@ int32 UPartySubsystem::FindSlotIndex(const ULocalPlayer* LocalPlayer) const
 	}
 	return INDEX_NONE;
 }
-
+const FPartySlot* UPartySubsystem::FindSlot(const int32 SlotIndex) const
+{
+	return Slots.IsValidIndex(SlotIndex) ? &Slots[SlotIndex] : nullptr;
+}
+FPartySlot* UPartySubsystem::FindSlot(const int32 SlotIndex)
+{
+	return Slots.IsValidIndex(SlotIndex) ? &Slots[SlotIndex] : nullptr;
+}
 const FPartySlot* UPartySubsystem::FindSlot(const ULocalPlayer* LocalPlayer) const
 {
 	return FindSlot(FindSlotIndex(LocalPlayer));
 }
-
 FPartySlot* UPartySubsystem::FindSlot(const ULocalPlayer* LocalPlayer)
 {
 	return FindSlot(FindSlotIndex(LocalPlayer));
 }
-
 const FPartySlot* UPartySubsystem::FindSlotForDevice(const FInputDeviceId DeviceId) const
 {
 	if (!DeviceId.IsValid()) return nullptr;
@@ -79,7 +74,6 @@ const FPartySlot* UPartySubsystem::FindSlotForDevice(const FInputDeviceId Device
 	}
 	return nullptr;
 }
-
 TArray<FPartySlot*> UPartySubsystem::GetClaimedSlots()
 {
 	TArray<FPartySlot*> Result;
@@ -163,7 +157,6 @@ bool UPartySubsystem::ClaimDevice(const FInputDeviceId DeviceId, ULocalPlayer*& 
 	OnPartySlotChanged.Broadcast(SlotIndex);
 	return true;
 }
-
 void UPartySubsystem::ReleaseMenuPlayer(ULocalPlayer* LocalPlayer)
 {
 	const int32 RemovedIndex = FindSlotIndex(LocalPlayer);
@@ -401,6 +394,34 @@ TSubclassOf<APlayerBase> UPartySubsystem::GetSelectedCharacterForPlayer(APlayerC
 	const FPartySlot* Slot = PC ? FindSlot(PC->GetLocalPlayer()) : nullptr;
 	return Slot ? Slot->SelectedCharacter : nullptr;
 }
+
+EInputPromptDevice UPartySubsystem::GetPromptDevice(const ULocalPlayer* Player) const
+{
+	const FPartySlot* Slot = FindSlot(Player);
+	return Slot ? Slot->DeviceType : EInputPromptDevice::Xbox;
+}
+void UPartySubsystem::SetPromptDevice(ULocalPlayer* Player, const EInputPromptDevice Device)
+{
+	if (!IsValid(Player)) return;
+	FPartySlot* Slot = FindSlot(Player);
+	if (!Slot) return;
+	
+	Slot->DeviceType = Device;
+	OnPromptDeviceChanged.Broadcast(Player, Device);
+}
+
+bool UPartySubsystem::GetInputPromptSetForPlayer(const ULocalPlayer* LocalPlayer, FInputPromptSet& OutPromptSet) const
+{
+	const UEstivalGameInstance* GI = Cast<UEstivalGameInstance>(UGameplayStatics::GetGameInstance(this));
+	if (!IsValid(LocalPlayer) || !GI) return false;
+	const FPartySlot* Slot = FindSlot(LocalPlayer);
+	if (!Slot) return false;
+	const FInputPromptSet* PromptSet = GI->InputPromptData->PromptSets.Find(Slot->DeviceType);
+	if (!PromptSet) return false;
+	OutPromptSet = *PromptSet;
+	return true;
+}
+
 void UPartySubsystem::ApplyPlayerLightColor(const ULocalPlayer* LocalPlayer) const
 {
 	if (const FLocalPlayerSessionRecord* Record = FindPlayer(LocalPlayer))

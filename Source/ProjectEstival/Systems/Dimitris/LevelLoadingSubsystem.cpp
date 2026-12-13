@@ -1,4 +1,4 @@
-#include "Systems/Dimitris/LevelLoadingSubsystem.h"
+#include "LevelLoadingSubsystem.h"
 
 #include "Systems/Core/GameModes/DungeonGameMode.h"
 #include "UObject/UObjectGlobals.h"
@@ -8,6 +8,9 @@
 #include "Engine/GameInstance.h"
 #include "Engine/Engine.h"
 #include "UObject/Package.h"
+#include "Engine/GameViewportClient.h"
+#include "Blueprint/UserWidget.h"
+#include "Systems/Core/EstivalGameInstance.h"
 
 void ULevelLoadingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -27,6 +30,7 @@ void ULevelLoadingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void ULevelLoadingSubsystem::Deinitialize()
 {
     UnbindDungeonGameMode();
+    HideLoadingScreen();
 
     FWorldDelegates::OnWorldInitializedActors.RemoveAll(this);
     FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
@@ -119,6 +123,8 @@ void ULevelLoadingSubsystem::BeginLoading()
     bIsLoading = true;
     LastReportedProgress = 0.0f;
 
+    ShowLoadingScreen();
+
     OnLoadingStarted.Broadcast();
     OnLoadingProgress.Broadcast(0.0f);
 }
@@ -135,6 +141,56 @@ void ULevelLoadingSubsystem::FinishLoading()
 
     OnLoadingProgress.Broadcast(1.0f);
     OnLoadingFinished.Broadcast();
+
+    HideLoadingScreen();
+}
+
+void ULevelLoadingSubsystem::ShowLoadingScreen()
+{
+    const UEstivalGameInstance* GameInstance = Cast<UEstivalGameInstance>(GetGameInstance());
+    UGameViewportClient* Viewport = GetGameInstance()->GetGameViewportClient();
+
+    if (!GameInstance || !Viewport || !GameInstance->GetLoadingScreenClass())
+    {
+        return;
+    }
+
+    if (!LoadingScreenWidget)
+    {
+        // Owned by the game instance so it outlives every level.
+        LoadingScreenWidget = CreateWidget<UUserWidget>(GetGameInstance(), GameInstance->GetLoadingScreenClass());
+    }
+
+    if (!LoadingScreenWidget || LoadingScreenSlate.IsValid())
+    {
+        return;
+    }
+
+    LoadingScreenSlate = LoadingScreenWidget->TakeWidget();
+    Viewport->AddViewportWidgetContent(LoadingScreenSlate.ToSharedRef(), 1000);
+}
+
+void ULevelLoadingSubsystem::HideLoadingScreen()
+{
+    UGameViewportClient* Viewport = GetGameInstance()->GetGameViewportClient();
+
+    if (Viewport && LoadingScreenSlate.IsValid())
+    {
+        Viewport->RemoveViewportWidgetContent(LoadingScreenSlate.ToSharedRef());
+    }
+
+    LoadingScreenSlate.Reset();
+}
+
+void ULevelLoadingSubsystem::LoadLevelByReference(TSoftObjectPtr<UWorld> Level)
+{
+    if (Level.IsNull())
+    {
+        UE_LOG(LogTemp, Error, TEXT("LevelLoadingSubsystem: No level given."));
+        return;
+    }
+
+    LoadLevel(FName(*Level.GetLongPackageName()));
 }
 
 void ULevelLoadingSubsystem::LoadLevel(FName LevelName)
@@ -235,6 +291,7 @@ void ULevelLoadingSubsystem::HandleSeamlessTravelStart(UWorld* World, const FStr
 
     bIsMapTravel = true;
     LastReportedProgress = 0.0f;
+    MaxAsyncPackages = 0;
 
     BeginLoading();
 }
@@ -260,20 +317,15 @@ bool ULevelLoadingSubsystem::UpdateLoadingProgress(float DeltaTime)
         return true;
     }
 
-    float Percent = GetAsyncLoadPercentage(FName(*TargetMapPackage));
+    const int32 Loading = GetNumAsyncPackages();
+    MaxAsyncPackages = FMath::Max(MaxAsyncPackages, Loading);
 
-    const FWorldContext* Context = GetGameInstance()->GetWorldContext();
-    if (Percent < 0.0f && Context && Context->PIEInstance != INDEX_NONE)
-    {
-        Percent = GetAsyncLoadPercentage(FName(*UWorld::ConvertToPIEPackageName(TargetMapPackage, Context->PIEInstance)));
-    }
-
-    if (Percent < 0.0f)
+    if (MaxAsyncPackages <= 0)
     {
         return true;
     }
 
-    const float Progress = MapLoadShare * FMath::Clamp(Percent / 100.0f, 0.0f, 1.0f);
+    const float Progress = MapLoadShare * (1.0f - static_cast<float>(Loading) / MaxAsyncPackages);
 
     if (Progress > LastReportedProgress)
     {

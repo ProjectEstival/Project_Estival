@@ -8,6 +8,8 @@
 #include "LevelLoadingSubsystem.generated.h"
 
 class ADungeonGameMode;
+class UUserWidget;
+class SWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnLoadingStarted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnLoadingFinished);
@@ -33,6 +35,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Level Loading")
 	void LoadLevel(FName LevelName);
+
+	UFUNCTION(BlueprintCallable, Category="Level Loading")
+	void LoadLevelByReference(TSoftObjectPtr<UWorld> Level);
 
 	UFUNCTION(BlueprintPure, Category="Level Loading")
 	bool IsLoading() const { return bIsLoading; }
@@ -60,6 +65,14 @@ private:
 	void BeginLoading();
 	void FinishLoading();
 
+	void ShowLoadingScreen();
+	void HideLoadingScreen();
+
+	UPROPERTY()
+	TObjectPtr<UUserWidget> LoadingScreenWidget;
+
+	TSharedPtr<SWidget> LoadingScreenSlate;
+
 	TWeakObjectPtr<ADungeonGameMode> DungeonGameMode;
 
 	bool bIsLoading = false;
@@ -80,4 +93,7 @@ private:
 	float LastReportedProgress = 0.0f;
 
 	static constexpr float MapLoadShare = 0.8f;
+
+	// Most files seen loading during this travel.
+	int32 MaxAsyncPackages = 0;
 };

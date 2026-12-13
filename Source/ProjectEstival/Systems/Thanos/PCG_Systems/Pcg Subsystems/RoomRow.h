@@ -15,7 +15,10 @@ UENUM(BlueprintType)
 enum class ERoomType : uint8
 {
 	Normal,
-	Start
+	Start,
+	Boss,
+	Teleporter,
+	Vendor
 };
 
 /**

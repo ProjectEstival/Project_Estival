@@ -12,6 +12,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
+#include "Components/SceneComponent.h"
 
 
 void UAudioManager::Initialize(FSubsystemCollectionBase& Collection)
@@ -423,21 +425,45 @@ float UAudioManager::GetDialogueVolume() const
 
 bool UAudioManager::SetAudioListener(APlayerController* PlayerController, USceneComponent* ListenerComponent)
 {
-	if (!IsValid(PlayerController) || !IsValid(ListenerComponent)) return false;
-	if (!PlayerController->IsLocalController()) return false;
+	if (!IsValid(PlayerController) || !PlayerController->IsLocalController()) return false;
+	if (USceneComponent* Shared = SharedListenerComponent.Get(); Shared && Shared->GetWorld() == PlayerController->GetWorld())
+	{
+		ListenerComponent = Shared;
+	}
+	if (!IsValid(ListenerComponent) || ListenerComponent->GetWorld() != PlayerController->GetWorld()) return false;
 
 	PlayerController->SetAudioListenerOverride(ListenerComponent, FVector::ZeroVector, FRotator::ZeroRotator);
 
-	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Blue, TEXT("[AudioManager] Audio listener configured."));
-
 	return true;
+}
+
+void UAudioManager::RegisterSharedAudioListener(USceneComponent* ListenerComponent)
+{
+	if (!IsValid(ListenerComponent) || ListenerComponent->GetWorld() != GetWorld()) return;
+	SharedListenerComponent = ListenerComponent;
+}
+
+void UAudioManager::UnregisterSharedAudioListener(USceneComponent* ListenerComponent)
+{
+	if (!ListenerComponent || SharedListenerComponent.Get() != ListenerComponent) return;
+	SharedListenerComponent.Reset();
+	if (UWorld* World = ListenerComponent->GetWorld())
+	{
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			ResetAudioListener(It->Get());
+		}
+	}
 }
 
 void UAudioManager::ResetAudioListener(APlayerController* PlayerController)
 {
 	if (!IsValid(PlayerController) || !PlayerController->IsLocalController()) return;
-
-	PlayerController->ClearAudioListenerOverride();
+	// Pawn resets keep the shared listener; without one, restore the default.
+	if (!SetAudioListener(PlayerController, SharedListenerComponent.Get()))
+	{
+		PlayerController->ClearAudioListenerOverride();
+	}
 }
 
 bool UAudioManager::PlaySnapshot(UFMODSnapshot* Snapshot)

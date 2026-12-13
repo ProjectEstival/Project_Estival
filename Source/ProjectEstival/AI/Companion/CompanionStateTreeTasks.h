@@ -346,3 +346,51 @@ struct FCompanionReviveTask : public FStateTreeTaskCommonBase
 	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
 	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
 };
+
+// Catch-Up Speed
+USTRUCT()
+struct FCompanionCatchUpSpeedInstanceData
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Context")
+	TObjectPtr<APawn> Pawn;
+
+	// bind to Find Follow Target's DistanceToTarget
+	UPROPERTY(EditAnywhere, Category="Input")
+	float Distance = 0.f;
+	
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="cm"))
+	float StartDistance = 300.f;
+
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="cm"))
+	float FullDistance = 900.f;
+
+	// on top of Stats.MoveSpeed. 50 means 1.5 times as fast
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="%"))
+	float MaxBonus = 50.f;
+
+	// the bonus moves in steps this big so the stat changes a few times, not every frame
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=1, Units="%"))
+	float Step = 10.f;
+	
+	float CurrentBonus = 0.f;
+};
+
+// Adds a Stats.MoveSpeed bonus that grows with the distance to the player. Removes it when the state ends
+USTRUCT(meta=(DisplayName="Catch-Up Speed", Category="Companion"))
+struct FCompanionCatchUpSpeedTask : public FStateTreeTaskCommonBase
+{
+	GENERATED_BODY()
+
+	using FInstanceDataType = FCompanionCatchUpSpeedInstanceData;
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+
+	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
+	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+
+private:
+	static void UpdateBonus(FInstanceDataType& InstanceData);
+	static void SetBonus(FInstanceDataType& InstanceData, float Bonus);
+};

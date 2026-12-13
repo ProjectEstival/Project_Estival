@@ -1,6 +1,6 @@
 #include "UI/CharacterSelect/CharacterSelectScreen.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "UI/CharacterSelect/CharacterSelectCard.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/HorizontalBoxSlot.h"
@@ -22,6 +22,7 @@
 void UCharacterSelectScreen::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
+	if (UPartySubsystem* Party = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr) Party->SetPhase(EPartyPhase::CharacterSelect);
 	if (!CharacterCardsPanel || !CharacterSelectCardClass) return;
 	
 	Characters = Cast<UEstivalGameInstance>(GetGameInstance())->GetHeroClasses().Array();
@@ -47,34 +48,35 @@ void UCharacterSelectScreen::NativeOnInitialized()
 		}
 	}
 	const UGameInstance* GI = GetGameInstance();
-	ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	const UPlayerProfileSubsystem* Profiles = GI ? GI->GetSubsystem<UPlayerProfileSubsystem>() : nullptr;
-	if (GI && Directory)
+	if (GI && Party)
 	{
-		int32 PlayerCardSlot = 0;
-		for (ULocalPlayer* Player : GI->GetLocalPlayers())
+		// Slot order is the logical player order. GetLocalPlayers() is engine
+		// creation order and can place the keyboard/local-player anchor first.
+		for (const FPartySlot& PartySlot : Party->GetSlots())
 		{
-			if (Directory->GetProfileId(Player).IsValid() && PlayerCardSlot < CharacterSelectCards.Num())
+			if (ULocalPlayer* Player = PartySlot.LocalPlayer.Get(); PartySlot.ProfileId.IsValid() && IsValid(Player) && PartySlot.SlotIndex < CharacterSelectCards.Num())
 			{
-				UCharacterSelectCard* Card = CharacterSelectCards[PlayerCardSlot];
+				UCharacterSelectCard* Card = CharacterSelectCards[PartySlot.SlotIndex];
 				const UPlayerProfileSaveGame* ProfileSave = Profiles ? Profiles->GetProfile(Player) : nullptr;
-				Card->SetProfile(ProfileSave ? FText::FromString(ProfileSave->Profile.ProfileName) : FText::GetEmpty(), Directory->GetPlayerColor(Player));
+				Card->SetProfile(ProfileSave ? FText::FromString(ProfileSave->Profile.ProfileName) : FText::GetEmpty(), PartySlot.Color);
+				if (FInputPromptSet PromptSet; Party->GetInputPromptSetForPlayer(Player, PromptSet)) Card->SetInputPrompts(PromptSet);
 				FocusedCharacterByPlayer.Add(Player, AvailableCharacters.IsEmpty() ? INDEX_NONE : AvailableCharacters[0]);
-				PlayerCardSlotByPlayer.Add(Player, PlayerCardSlot);
+				PlayerCardSlotByPlayer.Add(Player, PartySlot.SlotIndex);
 				FocusedAbilityByPlayer.Add(Player, 0);
 				Card->SetPlayerAssigned(true);
-				++PlayerCardSlot;
 			}
 		}
 	}
 	RefreshCardStates();
-	if (GI && Directory)
+	if (GI && Party)
 	{
 		for (const TPair<TObjectPtr<ULocalPlayer>, int32>& Entry : PlayerCardSlotByPlayer)
 		{
 			if (!CharacterSelectCards.IsValidIndex(Entry.Value)) continue;
 			UCharacterSelectCard* Card = CharacterSelectCards[Entry.Value];
-			Directory->FocusWidget(Entry.Key, Card);
+			Party->FocusWidget(Entry.Key, Card);
 			Card->FocusAbility(0, Entry.Key->GetPlayerController(GetWorld()));
 		}
 	}
@@ -226,15 +228,24 @@ void UCharacterSelectScreen::CompleteIfReady()
 {
 	if (bHasCompletedSelection) return;
 	const UGameInstance* GI = GetGameInstance();
-	ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	if (!GI || !Directory) return;
 	int32 AssignedProfileCount = 0;
 	for (const ULocalPlayer* Player : GI->GetLocalPlayers()) if (Directory->GetProfileId(Player).IsValid()) ++AssignedProfileCount;
 	if (ConfirmedCharacterByPlayer.Num() < AssignedProfileCount) return;
 	
-	// Save choices to directory
+	// Save choices to the authoritative party slots. Gameplay reads these values
+	// directly from PartySubsystem.
 	Directory->SelectedCharacters.Empty();
-	for (const TPair<TObjectPtr<ULocalPlayer>, int32>& Entry : ConfirmedCharacterByPlayer) Directory->SelectedCharacters.Add(Entry.Key, Characters[Entry.Value]);
+	for (const TPair<TObjectPtr<ULocalPlayer>, int32>& Entry : ConfirmedCharacterByPlayer)
+	{
+		Directory->SelectedCharacters.Add(Entry.Key, Characters[Entry.Value]);
+		if (UPartySubsystem* Party = GetGameInstance()->GetSubsystem<UPartySubsystem>())
+		{
+			if (const FPartySlot* PartySlot = Party->FindSlot(Entry.Key)) Party->SetSelectedCharacter(PartySlot->SlotIndex, Characters[Entry.Value]);
+		}
+	}
+	if (UPartySubsystem* Party = GetGameInstance()->GetSubsystem<UPartySubsystem>()) Party->SetPhase(EPartyPhase::Gameplay);
 	
 	bHasCompletedSelection = true;
 	OnAllPlayersSelected.Broadcast();

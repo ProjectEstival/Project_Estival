@@ -5,8 +5,20 @@
 #include "Systems/Core/Characters/PlayerBase.h"
 #include "UObject/ConstructorHelpers.h"
 #include "GameFramework/Character.h"
+#include "NiagaraFunctionLibrary.h"
+#include "HAL/IConsoleManager.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+
+static FAutoConsoleCommand ToggleCorruptionDamageCommand(TEXT("ToggleCorruptionDamage"), TEXT("Toggle corruption damage. Usage: ToggleCorruptionDamage 0/1"),
+	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+	{
+		if (Args.Num() < 1) return;
+		const bool bEnabled = Args[0].ToBool();
+		ABaldrsLight::ToggleCorruptionDamage(bEnabled);
+	})
+);
+bool ABaldrsLight::bApplyCorruptionDamage = true;
 
 ABaldrsLight::ABaldrsLight()
 {
@@ -44,6 +56,14 @@ ABaldrsLight::ABaldrsLight()
 	Spotlight->SetIntensityUnits(ELightUnits::Lumens);
 	Spotlight->SetIntensity(100.0f);
 	Spotlight->SetLightColor(FLinearColor::MakeFromHSV8(34, 179, 255));
+	
+	// VFX
+	AuraComp = CreateDefaultSubobject<UNiagaraComponent>(TEXT("FX_Aura"));
+	AuraComp->SetupAttachment(SceneRoot);
+	RingComp = CreateDefaultSubobject<UNiagaraComponent>(TEXT("FX_Ring"));
+	RingComp->SetupAttachment(Lantern);
+	// Position at origin
+	RingComp->SetRelativeTransform(Lantern->GetRelativeTransform().Inverse());
 }
 
 void ABaldrsLight::PostInitializeComponents()
@@ -106,12 +126,11 @@ TArray<APlayerBase*> ABaldrsLight::GetPlayersInLight()
 	for (const FBaldrsLightPlayerState& State : PlayerStates)
 	{
 		APlayerBase* Player = State.Player;
-		if (Player) continue;
+		if (!IsValid(Player)) continue;
 		if (State.bInsideLight) PlayersInLight.Add(Player);
 	}
 	return PlayersInLight;
 }
-
 TArray<APlayerBase*> ABaldrsLight::GetPlayersOutsideLight()
 {
 	TArray<APlayerBase*> PlayersOutsideLight;
@@ -131,7 +150,7 @@ FVector ABaldrsLight::CalculatePlayersBarycenter() const
 	int32 Count = 0;
 	for (const APlayerBase* Player : GetPlayers())
 	{
-		if (!IsValid(Player)) continue;
+		if (!IsValid(Player) || !Player->IsAlive()) continue;
 		Sum += Player->GetActorLocation();
 		++Count;
 	}
@@ -141,7 +160,10 @@ FVector ABaldrsLight::CalculatePlayersBarycenter() const
 void ABaldrsLight::UpdateLightPosition(const float DeltaTime)
 {
 	if (DeltaTime <= 0.0f || GetPlayers().IsEmpty()) return;
-	AnimationTime += DeltaTime;
+	
+	// Clamp DeltaTime to prevent spring instability during frame hitches (max 1/30th of a second)
+	const float ClampedDeltaTime = FMath::Min(DeltaTime, 0.033f);
+	AnimationTime += ClampedDeltaTime;
 	
 	// HORIZONTAL POSITION
 	
@@ -155,8 +177,17 @@ void ABaldrsLight::UpdateLightPosition(const float DeltaTime)
 	
 	// Damped spring: acceleration depends on both distance and velocity
 	const FVector Acceleration = Displacement * SpringStiffness - HorizontalVelocity * SpringDamping;
-	HorizontalVelocity += Acceleration * DeltaTime;
-	const FVector NewPosition = Position + HorizontalVelocity * DeltaTime;
+	HorizontalVelocity += Acceleration * ClampedDeltaTime;
+	
+	FVector Step = HorizontalVelocity * ClampedDeltaTime;
+	if (const float MaxStepDistance = MovementSpeed * 30; Step.SizeSquared() > FMath::Square(MaxStepDistance))
+	{
+		Step = Step.GetClampedToMaxSize(MaxStepDistance);
+		// Sync velocity so the spring doesn't retain huge momentum on the next frame
+		HorizontalVelocity = Step / ClampedDeltaTime; 
+	}
+	
+	const FVector NewPosition = Position + Step;
 	SetActorLocation(NewPosition);
 	
 	// VERTICAL POSITION
@@ -166,7 +197,7 @@ void ABaldrsLight::UpdateLightPosition(const float DeltaTime)
     const float Intensity = FMath::Clamp(Speed / DipSpeed, 0.0f, 1.0f);
 	
 	// Apply vertical position
-    CurrentDip = FMath::FInterpTo(CurrentDip, Intensity * DipWhileMoving, DeltaTime, CosmeticMovementResponseSpeed); // Dip as the lantern moves faster
+    CurrentDip = FMath::FInterpTo(CurrentDip, Intensity * DipWhileMoving, ClampedDeltaTime, CosmeticMovementResponseSpeed); // Dip as the lantern moves faster
 	const float BobOffset = BobAmplitude * FMath::Sin(AnimationTime * 2.0f * PI * BobFrequency); // Bob up/down
     Lantern->SetRelativeLocation(FVector(0.0f, 0.0f, LanternHeight + BobOffset - CurrentDip));
 	
@@ -180,7 +211,7 @@ void ABaldrsLight::UpdateLightPosition(const float DeltaTime)
 		TargetRotation.Pitch = -FMath::Clamp(LocalVelocity.X / TiltSpeed, -1.0f, 1.0f) * TiltWhileMoving;
 		TargetRotation.Roll = FMath::Clamp(LocalVelocity.Y / TiltSpeed, -1.0f, 1.0f) * TiltWhileMoving;
 	}
-	CurrentLanternRotation = FMath::RInterpTo(CurrentLanternRotation, TargetRotation, DeltaTime, CosmeticMovementResponseSpeed);
+	CurrentLanternRotation = FMath::RInterpTo(CurrentLanternRotation, TargetRotation, ClampedDeltaTime, CosmeticMovementResponseSpeed);
 	Lantern->SetRelativeRotation(CurrentLanternRotation);
 }
 void ABaldrsLight::UpdateSpotlight() const
@@ -201,6 +232,10 @@ void ABaldrsLight::UpdateSpotlight() const
 	Spotlight->SetOuterConeAngle(OuterAngle);
 	Spotlight->SetInnerConeAngle(InnerAngle);
 	Spotlight->SetAttenuationRadius(AttenuationRadius);
+	
+	// VFX radius should follow
+	if (IsValid(AuraComp)) AuraComp->SetVariableFloat(FName("User.Radius"), Radius);
+	if (IsValid(RingComp)) RingComp->SetVariableFloat(FName("User.Radius"), Radius);
 }
 
 // Corruption
@@ -241,17 +276,13 @@ void ABaldrsLight::UpdateCorruption(FBaldrsLightPlayerState& State, const float 
 	if (!ResourceManager) return;
 	ResourceManager->ModifyResource(TagDefinitions::Stats_Resources_Corruption, State.bInsideLight ? -CorruptionRecoveryRate * DeltaTime : CorruptionRate * DeltaTime);
 	
-	// Debug player health / corruption [DELETE ME]
-	GEngine->AddOnScreenDebugMessage(-1, 0.0f, FColor::White, FString::Printf(TEXT("Health: %0.2f"), ResourceManager->GetFloat(TagDefinitions::Stats_Resources_Health)));
-	GEngine->AddOnScreenDebugMessage(-1, 0.0f, FColor::White, FString::Printf(TEXT("Corruption: %0.2f"), ResourceManager->GetFloat(TagDefinitions::Stats_Resources_Corruption)));
-	
 	// Determine the current corruption tier
 	const float Corruption = ResourceManager->GetFloat(TagDefinitions::Stats_Resources_Corruption);
 	const int CurrentTier = Corruption > 0.0f ? FMath::CeilToInt(Corruption / CorruptionPerTier) : 0;
 	if (State.CorruptionTier != CurrentTier) BroadcastCorruptionTierChanges(State, CurrentTier);
 	
 	// Skip damage if no corruption
-	if (CurrentTier == 0)
+	if (!bApplyCorruptionDamage || CurrentTier == 0)
 	{
 		State.DamageIntervalTimer = 0.0f;
 		return;
@@ -285,6 +316,11 @@ void ABaldrsLight::BroadcastCorruptionTierChanges(FBaldrsLightPlayerState& State
 		PlayerCured(State.Player);
 		OnPlayerCured.Broadcast(State.Player);
 	}
+}
+void ABaldrsLight::ToggleCorruptionDamage(const bool bEnabled)
+{
+	UE_LOG(LogTemp, Warning, TEXT("Corruption toggled"));
+	bApplyCorruptionDamage = bEnabled;
 }
 
 // Event implementations

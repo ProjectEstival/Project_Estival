@@ -21,6 +21,7 @@
 #include "Systems/Maria/Interaction System/InteractionComponent.h"
 #include "Systems/Maria/Revive System/ReviveComponent.h"
 #include "Systems/Mike/Combat/ResourceComponent.h"
+#include "Systems/Mike/Stats/StatisticsComponent.h"
 #include "Systems/Core/TagDefinitions.h"
 
 
@@ -666,6 +667,69 @@ void FCompanionReviveTask::ExitState(FStateTreeExecutionContext& Context, const 
 	{
 		Interaction->StopInteract();
 	}
+}
+
+// ---------- Catch-Up Speed ----------
+
+EStateTreeRunStatus FCompanionCatchUpSpeedTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
+	InstanceData.CurrentBonus = 0.f;
+	UpdateBonus(InstanceData);
+	return EStateTreeRunStatus::Running;
+}
+
+EStateTreeRunStatus FCompanionCatchUpSpeedTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
+{
+	UpdateBonus(Context.GetInstanceData(*this));
+	return EStateTreeRunStatus::Running;
+}
+
+void FCompanionCatchUpSpeedTask::ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	// the state ends for any reason: back to normal speed
+	SetBonus(Context.GetInstanceData(*this), 0.f);
+}
+
+void FCompanionCatchUpSpeedTask::UpdateBonus(FInstanceDataType& InstanceData)
+{
+	// 3 m gives 0, 9 m gives 50, and it never goes past either end
+	const float Bonus = FMath::GetMappedRangeValueClamped(
+		FVector2f(InstanceData.StartDistance, InstanceData.FullDistance),
+		FVector2f(0.f, InstanceData.MaxBonus),
+		InstanceData.Distance);
+
+	// to the nearest 10% step: 25 becomes 30, 4 becomes 0
+	SetBonus(InstanceData, FMath::GridSnap(Bonus, InstanceData.Step));
+}
+
+void FCompanionCatchUpSpeedTask::SetBonus(FInstanceDataType& InstanceData, const float Bonus)
+{
+	if (FMath::IsNearlyEqual(Bonus, InstanceData.CurrentBonus))
+	{
+		return;
+	}
+
+	const AEstivalBaseCharacter* Me = Cast<AEstivalBaseCharacter>(InstanceData.Pawn);
+	UStatisticsComponent* Stats = Me ? Me->GetStatistics() : nullptr;
+	if (!Stats)
+	{
+		return;
+	}
+	
+	const UObject* Source = FCompanionCatchUpSpeedTask::StaticStruct();
+	Stats->RemoveAllFromSource(Source);
+
+	if (Bonus > 0.f)
+	{
+		FStatModifier Modifier;
+		Modifier.Value = Bonus;
+		Modifier.bAsPercentage = true;
+		Stats->AddModifier(TagDefinitions::Stats_MoveSpeed, Modifier, Source);
+	}
+
+	InstanceData.CurrentBonus = Bonus;
+	UE_LOG(LogCompanionAI, Log, TEXT("%s catch-up +%.0f%%"), *GetNameSafe(InstanceData.Pawn), Bonus);
 }
 
 // ------- DEBUG

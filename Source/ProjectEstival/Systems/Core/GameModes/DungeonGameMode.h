@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameModeHelpers.h"
 #include "GameFramework/GameModeBase.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "DungeonGameMode.generated.h"
 
 class UFMODEvent;
@@ -95,7 +96,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Music")
 	TObjectPtr<UFMODEvent> BossMusicEvent;
 	
-	UFUNCTION(Exec)
+	UFUNCTION(BlueprintCallable, Exec)
 	void BossDefeated();
 
 	virtual void BeginPlay() override;
@@ -124,6 +125,7 @@ private:
 	FDelegateHandle SpawnHandle;
 
 	void SpawnParty();
+	virtual bool PlayerCanRestart_Implementation(APlayerController* Player) override;
 	void RequestFloor();
 	void RollFloorModifiers();
 	void ApplyFloorModifiers(AEstivalBaseCharacter* Character);

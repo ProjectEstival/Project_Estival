@@ -14,4 +14,5 @@ public:
 		const TArray<TObjectPtr<URoomConstraint>>& Constraints, FRandomStream& Random); //List of rules
 private:
 	static void RemoveDoorsLeavingGrid(FWave& Wave, const FGrid& Grid, const TArray<FRoomModule>& Modules);
+	static void RemoveUnplacedSpecialRooms(FWave& Wave, const TArray<FRoomModule>& Modules);
 };

@@ -16,6 +16,7 @@ bool FConstraintInitializer::BuildStartingWave(FWave& OutWave, const FGrid& Grid
 		}
 	}
 
+	RemoveUnplacedSpecialRooms(OutWave, Modules);
 	return true;
 }
 
@@ -25,5 +26,18 @@ void FConstraintInitializer::RemoveDoorsLeavingGrid(FWave& Wave, const FGrid& Gr
 		Wave.Restrict(CellIndex, [&Grid, &Modules, CellIndex](int32 ModuleIndex) {
 			return Grid.DoorsStayInGrid(CellIndex, Modules[ModuleIndex].DoorMask);
 		});
+	}
+}
+
+void FConstraintInitializer::RemoveUnplacedSpecialRooms(FWave& Wave, const TArray<FRoomModule>& Modules) {
+	const auto IsNormal = [&Modules](int32 ModuleIndex) {
+		return Modules[ModuleIndex].RoomType == ERoomType::Normal;
+	};
+	
+	for (int32 CellIndex = 0; CellIndex < Wave.NumCells(); CellIndex++) {
+		if (!Wave.GetOptions(CellIndex).ContainsByPredicate(IsNormal)) {
+			continue;
+		}
+		Wave.Restrict(CellIndex, IsNormal);
 	}
 }

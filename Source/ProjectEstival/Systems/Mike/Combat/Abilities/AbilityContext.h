@@ -42,6 +42,10 @@ struct FAbilityContext
 	UPROPERTY(BlueprintReadWrite, Category = "Ability")
 	bool bFollowCaster = true;
 
+	/** Upgrade level of the slot this ability was cast from. 1 with no upgrades. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ability")
+	int32 Level = 1;
+
 	/** The use of the ability this context came from. Lets tasks and spawned actors belong to it. Empty once that use is over. */
 	UPROPERTY()
 	TWeakObjectPtr<UAbilityActivation> Activation;

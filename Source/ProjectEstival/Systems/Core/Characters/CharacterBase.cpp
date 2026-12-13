@@ -8,12 +8,15 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerController.h"
+#include "ProjectEstival.h"
 
 AEstivalBaseCharacter::AEstivalBaseCharacter()
 {
 	// components do their own ticking, the character only ticks while an ability makes it face the aim
 	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.bStartWithTickEnabled = false;
+	PrimaryActorTick.bStartWithTickEnabled = true;
 	
 	LookAt = CreateDefaultSubobject<UAC_LookAtComponent>(TEXT("LookAt"));
 	StatusEffects = CreateDefaultSubobject<UAC_StatusEffectComponent>(TEXT("StatusEffects"));
@@ -45,8 +48,7 @@ void AEstivalBaseCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 	
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
-	if (!Input) return;
-	
+	if (!Input) return;	
 	if (MoveAction)
 	{
 		Input->BindActionValueLambda(MoveAction, ETriggerEvent::Triggered, [this](const FInputActionValue& Value)
@@ -85,6 +87,7 @@ void AEstivalBaseCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 
 void AEstivalBaseCharacter::DoMove(float AxisX, float AxisY)
 {
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
 	if (!CanMove()) return;
 	
 	AddMovementInput(InputToWorld(FVector2D(AxisX, AxisY)));

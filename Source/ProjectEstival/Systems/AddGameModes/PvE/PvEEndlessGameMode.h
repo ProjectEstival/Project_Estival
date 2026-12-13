@@ -6,9 +6,9 @@
 #include "GameFramework/GameModeBase.h"
 #include "PvEEndlessGameMode.generated.h"
 
-/**
- * 
- */
+class AEndlessSpawnManager;
+class AEstivalBaseCharacter;
+class AController;
 
 UENUM(BlueprintType)
 enum class ESurvivalState : uint8
@@ -48,5 +48,22 @@ public:
 	
 	virtual void Tick(float DeltaTime) override;
 	
+	virtual void RestartPlayer(AController* NewPlayer) override;
 	
+private:
+
+	UPROPERTY(Transient)
+	TObjectPtr<AEndlessSpawnManager> SpawnManager = nullptr;
+
+	AEndlessSpawnManager* FindSpawnManager();
+	
+	// Track player characters without owning their lifetime.
+	TArray<TWeakObjectPtr<AEstivalBaseCharacter>> SurvivalPlayers;
+
+	void RegisterSurvivalPlayer(AEstivalBaseCharacter* PlayerCharacter);
+
+	UFUNCTION()
+	void OnSurvivalPlayerDied();
+
+	void CheckTeamDefeat();
 };

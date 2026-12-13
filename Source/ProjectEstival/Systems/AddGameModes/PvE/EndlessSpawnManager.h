@@ -26,10 +26,14 @@ private:
 	
 	UPROPERTY(VisibleAnywhere, Category = "Endless PvE")
 	int32 AliveEnemies = 0;
-
-
-
+	
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> SpawnedEnemies;
+	
 	FTimerHandle SpawnTimerHandle;
+	
+	float BaseSpawnInterval = 5.0f;
+	int32 BaseMaxAliveEnemies = 10;
 	
 	void SpawnEnemy();
 	
@@ -40,7 +44,19 @@ private:
 public:	
 	// Sets default values for this actor's properties
 	AEndlessSpawnManager();
+	
+	UFUNCTION(BlueprintCallable, Category = "Endless PvE | Spawning")
+	void StartSpawning();
 
+	UFUNCTION(BlueprintCallable, Category = "Endless PvE | Spawning")
+	void StopSpawning();
+
+	UFUNCTION(BlueprintCallable, Category = "Endless PvE | Difficulty")
+	void ApplyDifficultyLevel(int32 NewDifficultyLevel);
+	
+	UFUNCTION(BlueprintCallable, Category = "Endless PvE | Spawning")
+	void ClearSpawnedEnemies();
+	
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;

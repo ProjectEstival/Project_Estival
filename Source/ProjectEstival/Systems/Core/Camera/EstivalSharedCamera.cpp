@@ -2,7 +2,7 @@
 
 
 #include "Systems/Core/Camera/EstivalSharedCamera.h"
-
+#include "Engine/Engine.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/GameInstance.h"
@@ -175,7 +175,7 @@ FVector AEstivalSharedCamera::ComputeFocusLocation(const TArray<AActor*>& Actors
 	return PlayersCentre;
 }
 
-float AEstivalSharedCamera::DistanceToFit(const FVector& FocusLocation, const FVector& WorldLocation) const
+float AEstivalSharedCamera::DistanceToFit(const FVector& FocusLocation, const FVector& WorldLocation, float Padding) const
 {
 	// the location in camera space: X->depth, Y->screen right, Z->screen up
 	const FVector Local = CameraBoom->GetComponentRotation().UnrotateVector(WorldLocation - FocusLocation);
@@ -184,18 +184,18 @@ float AEstivalSharedCamera::DistanceToFit(const FVector& FocusLocation, const FV
 	const float TanHalfHorizontalFOV = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
 	const float TanHalfVerticalFOV = TanHalfHorizontalFOV / GetViewportAspectRatio();
 
-	const float DistanceForWidth = (FMath::Abs(Local.Y) + ScreenEdgePadding) / TanHalfHorizontalFOV - Local.X;
-	const float DistanceForHeight = (FMath::Abs(Local.Z) + ScreenEdgePadding) / TanHalfVerticalFOV - Local.X;
+	const float DistanceForWidth = (FMath::Abs(Local.Y) + Padding) / TanHalfHorizontalFOV - Local.X;
+	const float DistanceForHeight = (FMath::Abs(Local.Z) + Padding) / TanHalfVerticalFOV - Local.X;
 
 	return FMath::Max(DistanceForWidth, DistanceForHeight);
 }
 
-float AEstivalSharedCamera::ComputeRequiredDistance(const FVector& FocusLocation, const TArray<AActor*>& Actors) const
+float AEstivalSharedCamera::ComputeRequiredDistance(const FVector& FocusLocation, const TArray<AActor*>& Actors,float Padding) const
 {
 	float Required = MinDistance;
 	for (const AActor* Actor : Actors)
 	{
-		Required = FMath::Max(Required, DistanceToFit(FocusLocation, Actor->GetActorLocation()));
+		Required = FMath::Max(Required, DistanceToFit(FocusLocation, Actor->GetActorLocation(), Padding));
 	}
 
 	// safeguard: if a designer sets Min bigger than Max, Min wins (the camera never gets closer than Min)
@@ -217,7 +217,7 @@ float AEstivalSharedCamera::GetViewportAspectRatio() const
 
 bool AEstivalSharedCamera::CanFrameLocation(const FVector& WorldLocation) const
 {
-	return DistanceToFit(GetActorLocation(), WorldLocation) <= MaxDistance;
+	return DistanceToFit(GetActorLocation(), WorldLocation, ScreenEdgePadding) <= MaxDistance;
 }
 
 void AEstivalSharedCamera::UpdateCamera(float DeltaSeconds, bool bSnap)
@@ -227,13 +227,37 @@ void AEstivalSharedCamera::UpdateCamera(float DeltaSeconds, bool bSnap)
 
 	//move the focus point
 	const FVector TargetFocus = ComputeFocusLocation(FramedActors);
-	const FVector NewFocus = bSnap ? TargetFocus : FMath::VInterpTo(GetActorLocation(), TargetFocus, DeltaSeconds, FollowSpeed);
+
+	// a big jump in one frame = teleport (new floor, respawn): cut, don't fly
+	if (!bSnap && FVector::Dist(TargetFocus, LastTargetFocus) > SnapDistance)
+	{
+		bSnap = true;
+	}
+	LastTargetFocus = TargetFocus;
+	
+	FMath::ExponentialSmoothingApprox(SmoothedPlayersVelocity, ComputePlayersVelocity(FramedActors), DeltaSeconds, VelocitySmoothingTime);
+	const FVector PredictedVelocity = SmoothedPlayersVelocity.GetClampedToMaxSize(MaxPredictedSpeed);
+
+	// extra look ahead (optional)
+	const FVector LookAhead = (PredictedVelocity * LookAheadTime).GetClampedToMaxSize(MaxLookAhead);
+	
+	FVector NewFocus = GetActorLocation();
+	if (bSnap)
+	{
+		NewFocus = TargetFocus + LookAhead;
+		FocusVelocity = FVector::ZeroVector;
+		SmoothedPlayersVelocity = FVector::ZeroVector;
+	}
+	else
+	{
+		FMath::CriticallyDampedSmoothing(NewFocus, FocusVelocity, TargetFocus + LookAhead, PredictedVelocity, DeltaSeconds, FollowSmoothingTime);
+	}
 	SetActorLocation(NewFocus);
 
 	FVector AudioFocus = NewFocus;
 	FRotator AudioRotation(0.f, Camera->GetComponentRotation().Yaw, 0.f);
 	
-	// TEMP HACK. CHRISTINA VGALTO OTAN FEREIS TIN KANONIKI KAMERA ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	// TEMP HACK for Fenrir's camera. CHRISTINA VGALTO OTAN FEREIS TIN KANONIKI KAMERA ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	{
 		static const FName ArenaClass(TEXT("BP_BossArena_C"));
 		static const FName ArenaPackage(TEXT("/Game/Estival/AI/Boss/Fenrir/BP_BossArena"));
@@ -267,14 +291,50 @@ void AEstivalSharedCamera::UpdateCamera(float DeltaSeconds, bool bSnap)
 	SharedAudioListener->SetWorldRotation(AudioRotation);
 
 	// pull back or move in until everyone fits around the new focus
-	const float TargetDistance = ComputeRequiredDistance(NewFocus, FramedActors);
+	const float SoftDistance = ComputeRequiredDistance(NewFocus, FramedActors, ScreenEdgePadding); 
+	const float HardDistance = ComputeRequiredDistance(NewFocus, FramedActors, 0.f);               
 	const float CurrentDistance = CameraBoom->TargetArmLength;
-	const float ZoomSpeed = TargetDistance > CurrentDistance ? ZoomOutSpeed : ZoomInSpeed;
-	CameraBoom->TargetArmLength = bSnap ? TargetDistance : FMath::FInterpTo(CurrentDistance, TargetDistance, DeltaSeconds, ZoomSpeed);
+	float NewDistance = CurrentDistance;
+
+	if (bSnap)
+	{
+		NewDistance = SoftDistance;
+		ZoomInWaitTime = 0.f;
+	}
+	else if (SoftDistance > CurrentDistance)
+	{
+		// someone moves away zoom out now
+		ZoomInWaitTime = 0.f;
+		NewDistance = FMath::FInterpTo(CurrentDistance, SoftDistance, DeltaSeconds, ZoomOutSpeed);
+	}
+	else
+	{
+		// the group came closer SO wait a moment anmd then zoom in slowly
+		ZoomInWaitTime += DeltaSeconds;
+		if (ZoomInWaitTime >= ZoomInDelay)
+		{
+			NewDistance = FMath::FInterpTo(CurrentDistance, SoftDistance, DeltaSeconds, ZoomInSpeed);
+		}
+	}
+
+	// under Max Distance nobody is ever outside the screen
+	CameraBoom->TargetArmLength = FMath::Max(NewDistance, HardDistance);
 
 	// --- DEBUGGING ---
 	if (bDrawDebug)
 	{
+		const FVector PlayersCentre = FramedActors.IsEmpty()
+			? NewFocus
+			: UGameplayStatics::GetActorArrayAverageLocation(FramedActors);
+		DrawDebugLine(GetWorld(), PlayersCentre, NewFocus, FColor::Orange, false, -1.f, 0, 4.f);
+		
+		if (GEngine)
+		{
+			const float OffsetCm = FVector::Dist2D(PlayersCentre, NewFocus);
+			GEngine->AddOnScreenDebugMessage(4711, 0.f, FColor::Orange,
+				FString::Printf(TEXT("Camera offset: %.0f cm | Arm: %.0f cm"), OffsetCm, CameraBoom->TargetArmLength));
+		}
+		
 		// yellow = where the camera looks, green = fits at Max Distance, red = doesn't
 		DrawDebugSphere(GetWorld(), NewFocus, 30.f, 12, FColor::Yellow);
 		DrawDebugSphere(GetWorld(), SharedAudioListener->GetComponentLocation(), 25.f, 12, FColor::Cyan);
@@ -284,4 +344,23 @@ void AEstivalSharedCamera::UpdateCamera(float DeltaSeconds, bool bSnap)
 			DrawDebugSphere(GetWorld(), Actor->GetActorLocation(), 60.f, 12, Color);
 		}
 	}
+}
+
+FVector AEstivalSharedCamera::ComputePlayersVelocity(const TArray<AActor*>& Actors) const
+{
+	// a focus target (eg a boss intro) is not the players, so no prediction
+	if (Actors.IsEmpty() || IsValid(FocusTarget))
+	{
+		return FVector::ZeroVector;
+	}
+
+	FVector Sum = FVector::ZeroVector;
+	for (const AActor* Actor : Actors)
+	{
+		Sum += Actor->GetVelocity();
+	}
+
+	FVector Average = Sum / static_cast<float>(Actors.Num());
+	Average.Z = 0.f; 
+	return Average;
 }

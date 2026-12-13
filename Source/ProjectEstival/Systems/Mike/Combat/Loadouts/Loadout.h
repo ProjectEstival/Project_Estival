@@ -35,4 +35,10 @@ public:
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loadout", meta = (Categories = "Ability."))
 	TMap<FGameplayTag, TObjectPtr<UAbilityDefinition>> Abilities;
+
+	/** Upgrade progress is saved under this. Empty = the asset name. Give variants of the same hero the same id to share progress. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Progression")
+	FName ProgressionId;
+
+	FName GetProgressionId() const { return ProgressionId.IsNone() ? GetFName() : ProgressionId; }
 };

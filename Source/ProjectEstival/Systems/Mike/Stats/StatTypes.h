@@ -1,6 +1,7 @@
 ﻿#pragma once
  
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 #include "StatTypes.generated.h"
 
 USTRUCT(BlueprintType)
@@ -11,6 +12,7 @@ struct FStatModifier
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stats")
 	float Value = 0;
  
+	/** Value is equivalent to the percentage (ex. 50 = 50%) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stats")
 	bool bAsPercentage = false;
 };
@@ -24,7 +26,7 @@ struct FActiveStatModifier
 	FStatModifier Modifier;
  
 	UPROPERTY(VisibleAnywhere, Category = "Stats")
-	TObjectPtr<UObject> Source = nullptr;
+	TObjectPtr<const UObject> Source = nullptr;
 };
  
 USTRUCT(BlueprintType)
@@ -50,7 +52,7 @@ struct FStat : public FStatDefinition
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Stats|Runtime")
 	float CachedValue = 0;
 
-	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Stats|Runtime")
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Stats|Runtime", meta = (TitleProperty = "{Source}"))
 	TArray<FActiveStatModifier> Modifiers;
 
 	float Calculate() const

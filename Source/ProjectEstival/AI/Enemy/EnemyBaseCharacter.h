@@ -15,9 +15,11 @@ UCLASS()
 class PROJECTESTIVAL_API AEnemyBaseCharacter : public AEstivalBaseCharacter, public IPoolable
 {
 	GENERATED_BODY()
-	
+
 public: 
 
+	AEnemyBaseCharacter(const FObjectInitializer& ObjectInitializer);
+	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "AI State Tree")
 	TObjectPtr<UStateTree> StateTreeAsset;
 	

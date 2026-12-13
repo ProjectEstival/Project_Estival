@@ -6,6 +6,8 @@
 #include "Misc/PackageName.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Engine.h"
+#include "UObject/Package.h"
 
 void ULevelLoadingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -19,6 +21,8 @@ void ULevelLoadingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
     FWorldDelegates::OnSeamlessTravelTransition.AddUObject(this, &ULevelLoadingSubsystem::HandleSeamlessTravelTransition);
 
+    if (GEngine) GEngine->OnTravelFailure().AddUObject(this, &ULevelLoadingSubsystem::HandleTravelFailure);
+
     LoadingTickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &ULevelLoadingSubsystem::UpdateLoadingProgress));
 }
 
@@ -30,6 +34,8 @@ void ULevelLoadingSubsystem::Deinitialize()
     FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
     FWorldDelegates::OnSeamlessTravelStart.RemoveAll(this);
     FWorldDelegates::OnSeamlessTravelTransition.RemoveAll(this);
+
+    if (GEngine) GEngine->OnTravelFailure().RemoveAll(this);
 
     FTSTicker::GetCoreTicker().RemoveTicker(LoadingTickerHandle);
 
@@ -177,10 +183,10 @@ void ULevelLoadingSubsystem::LoadLevel(FName LevelName)
     {
         GameMode->bUseSeamlessTravel = bPreviousSeamlessTravel;
 
-        bIsLoading = false;
         bIsMapTravel = false;
         TargetMapPackage.Reset();
-        LastReportedProgress = 0.0f;
+
+        FinishLoading();
 
         UE_LOG(LogTemp, Error, TEXT("LevelLoadingSubsystem: Seamless Travel failed."));
     }
@@ -195,9 +201,13 @@ void ULevelLoadingSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 
     BindDungeonGameMode(LoadedWorld);
 
-    if (bIsMapTravel)
+    bIsMapTravel = false;
+    TargetMapPackage.Reset();
+
+    if (bIsLoading && LastReportedProgress < MapLoadShare)
     {
-        return;
+        LastReportedProgress = MapLoadShare;
+        OnLoadingProgress.Broadcast(MapLoadShare);
     }
 
     if (DungeonGameMode.IsValid() && DungeonGameMode->GetPhase() == EDungeonPhase::LoadingFloor)
@@ -232,27 +242,20 @@ void ULevelLoadingSubsystem::HandleSeamlessTravelStart(UWorld* World, const FStr
     BeginLoading();
 }
 
-void ULevelLoadingSubsystem::HandleSeamlessTravelTransition(UWorld* World)
+void ULevelLoadingSubsystem::HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& ErrorString)
 {
-    if (!World || World->GetGameInstance() != GetGameInstance())
+    if (World && World->GetGameInstance() != GetGameInstance())
     {
         return;
     }
 
-    if (!bIsMapTravel)
-    {
-        return;
-    }
+    bIsMapTravel = false;
+    TargetMapPackage.Reset();
 
-    const float Progress = LastReportedProgress < 0.25f ? 0.25f : 0.75f;
-
-    if (Progress > LastReportedProgress)
-    {
-        LastReportedProgress = Progress;
-        OnLoadingProgress.Broadcast(Progress);
-    }
+    FinishLoading();
 }
 
+// Fills the bar while the map loads.
 bool ULevelLoadingSubsystem::UpdateLoadingProgress(float DeltaTime)
 {
     if (!bIsMapTravel || TargetMapPackage.IsEmpty())
@@ -260,24 +263,25 @@ bool ULevelLoadingSubsystem::UpdateLoadingProgress(float DeltaTime)
         return true;
     }
 
-    UWorld* World = GetGameInstance()->GetWorld();
+    float Percent = GetAsyncLoadPercentage(FName(*TargetMapPackage));
 
-    if (World && !World->IsInSeamlessTravel())
+    const FWorldContext* Context = GetGameInstance()->GetWorldContext();
+    if (Percent < 0.0f && Context && Context->PIEInstance != INDEX_NONE)
     {
-        const FString CurrentMap = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+        Percent = GetAsyncLoadPercentage(FName(*UWorld::ConvertToPIEPackageName(TargetMapPackage, Context->PIEInstance)));
+    }
 
-        if (CurrentMap == TargetMapPackage)
-        {
-            bIsMapTravel = false;
-            TargetMapPackage.Reset();
+    if (Percent < 0.0f)
+    {
+        return true;
+    }
 
-            BindDungeonGameMode(World);
+    const float Progress = MapLoadShare * FMath::Clamp(Percent / 100.0f, 0.0f, 1.0f);
 
-            if (!DungeonGameMode.IsValid() || DungeonGameMode->GetPhase() != EDungeonPhase::LoadingFloor)
-            {
-                FinishLoading();
-            }
-        }
+    if (Progress > LastReportedProgress)
+    {
+        LastReportedProgress = Progress;
+        OnLoadingProgress.Broadcast(Progress);
     }
 
     return true;

@@ -67,7 +67,7 @@ private:
 	void HandleSeamlessTravelStart(
 	UWorld* World, const FString& URL);
 
-	void HandleSeamlessTravelTransition(UWorld* World);
+	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& ErrorString);
 
 	bool UpdateLoadingProgress(float DeltaTime);
 
@@ -78,4 +78,6 @@ private:
 	bool bIsMapTravel = false;
 
 	float LastReportedProgress = 0.0f;
+
+	static constexpr float MapLoadShare = 0.8f;
 };

@@ -19,8 +19,6 @@ void ULevelLoadingSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
     FWorldDelegates::OnSeamlessTravelStart.AddUObject(this, &ULevelLoadingSubsystem::HandleSeamlessTravelStart);
 
-    FWorldDelegates::OnSeamlessTravelTransition.AddUObject(this, &ULevelLoadingSubsystem::HandleSeamlessTravelTransition);
-
     if (GEngine) GEngine->OnTravelFailure().AddUObject(this, &ULevelLoadingSubsystem::HandleTravelFailure);
 
     LoadingTickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &ULevelLoadingSubsystem::UpdateLoadingProgress));
@@ -33,7 +31,6 @@ void ULevelLoadingSubsystem::Deinitialize()
     FWorldDelegates::OnWorldInitializedActors.RemoveAll(this);
     FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
     FWorldDelegates::OnSeamlessTravelStart.RemoveAll(this);
-    FWorldDelegates::OnSeamlessTravelTransition.RemoveAll(this);
 
     if (GEngine) GEngine->OnTravelFailure().RemoveAll(this);
 

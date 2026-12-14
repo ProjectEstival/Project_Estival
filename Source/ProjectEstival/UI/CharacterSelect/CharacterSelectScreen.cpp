@@ -176,6 +176,28 @@ bool UCharacterSelectScreen::HandlePlayerBack(APlayerController* PlayerControlle
 	RefreshPlayerCard(Player);
 	return true;
 }
+
+void UCharacterSelectScreen::ResetSelection()
+{
+	AvailableCharacters.Reset();
+	for (int32 Index = 0; Index < Characters.Num(); ++Index)
+	{
+		if (Characters[Index] && Characters[Index].GetDefaultObject()->GetLoadout()->DefaultLoadout) AvailableCharacters.Add(Index);
+	}
+	ConfirmedCharacterByPlayer.Reset();
+	bHasCompletedSelection = false;
+	for (TPair<TObjectPtr<ULocalPlayer>, int32>& Entry : FocusedCharacterByPlayer) Entry.Value = AvailableCharacters.IsEmpty() ? INDEX_NONE : AvailableCharacters[0];
+	RefreshCardStates();
+	if (UPartySubsystem* Party = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr)
+	{
+		Party->SelectedCharacters.Empty();
+		for (const FPartySlot& PartySlot : Party->GetSlots())
+		{
+			if (PartySlot.SelectedCharacter) Party->SetSelectedCharacter(PartySlot.SlotIndex, nullptr);
+		}
+		Party->SetPhase(EPartyPhase::CharacterSelect);
+	}
+}
 bool UCharacterSelectScreen::HandleBack_Implementation(APlayerController* Instigator)
 {
 	return HandlePlayerBack(Instigator);
@@ -228,24 +250,20 @@ void UCharacterSelectScreen::CompleteIfReady()
 {
 	if (bHasCompletedSelection) return;
 	const UGameInstance* GI = GetGameInstance();
-	UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
-	if (!GI || !Directory) return;
+	UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	if (!GI || !Party) return;
 	int32 AssignedProfileCount = 0;
-	for (const ULocalPlayer* Player : GI->GetLocalPlayers()) if (Directory->GetProfileId(Player).IsValid()) ++AssignedProfileCount;
+	for (const ULocalPlayer* Player : GI->GetLocalPlayers()) if (Party->GetProfileId(Player).IsValid()) ++AssignedProfileCount;
 	if (ConfirmedCharacterByPlayer.Num() < AssignedProfileCount) return;
 	
-	// Save choices to the authoritative party slots. Gameplay reads these values
-	// directly from PartySubsystem.
-	Directory->SelectedCharacters.Empty();
+	// Save choices to the authoritative party slots. Gameplay reads these values directly from PartySubsystem.
+	Party->SelectedCharacters.Empty();
 	for (const TPair<TObjectPtr<ULocalPlayer>, int32>& Entry : ConfirmedCharacterByPlayer)
 	{
-		Directory->SelectedCharacters.Add(Entry.Key, Characters[Entry.Value]);
-		if (UPartySubsystem* Party = GetGameInstance()->GetSubsystem<UPartySubsystem>())
-		{
-			if (const FPartySlot* PartySlot = Party->FindSlot(Entry.Key)) Party->SetSelectedCharacter(PartySlot->SlotIndex, Characters[Entry.Value]);
-		}
+		Party->SelectedCharacters.Add(Entry.Key, Characters[Entry.Value]);
+		if (const FPartySlot* PartySlot = Party->FindSlot(Entry.Key)) Party->SetSelectedCharacter(PartySlot->SlotIndex, Characters[Entry.Value]);
 	}
-	if (UPartySubsystem* Party = GetGameInstance()->GetSubsystem<UPartySubsystem>()) Party->SetPhase(EPartyPhase::Gameplay);
+	Party->SetPhase(EPartyPhase::Gameplay);
 	
 	bHasCompletedSelection = true;
 	OnAllPlayersSelected.Broadcast();

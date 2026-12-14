@@ -377,6 +377,118 @@ struct FCompanionCatchUpSpeedInstanceData
 	float CurrentBonus = 0.f;
 };
 
+// instance data for Follow Slot
+USTRUCT()
+struct FCompanionFollowSlotInstanceData
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Context")
+	TObjectPtr<APawn> Pawn;
+	
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<APawn> FollowTarget;
+
+	// how far from the player each slot sits
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="cm"))
+	float SlotDistance = 250.f;
+
+	// one angle per bot, from the player's direction of travel. 180 menas is right behind te palyer
+	UPROPERTY(EditAnywhere, Category="Parameter")
+	TArray<float> SlotAngles = { 180.f, 140.f, 220.f };
+
+	// slots start from where the player will be this much later
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="s"))
+	float LeadTime = 0.3f;
+
+	// faster than this, counts as moving
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="cm/s"))
+	float MovingSpeed = 100.f;
+
+	UPROPERTY(EditAnywhere, Category="Parameter")
+	bool bDrawDebug = false;
+
+	// where this bot should run
+	UPROPERTY(VisibleAnywhere, Category="Output")
+	FVector SlotLocation = FVector::ZeroVector;
+
+	UPROPERTY(VisibleAnywhere, Category="Output")
+	float DistanceToSlot = 0.f;
+
+	// true while the player moves
+	UPROPERTY(VisibleAnywhere, Category="Output")
+	bool bTargetMoving = false;
+
+	// the player's last direction of travel, kept while they stand still
+	UPROPERTY()
+	FVector LastDirection = FVector::ForwardVector;
+};
+
+// global task: a slot for this bot that moves and turns with the player
+USTRUCT(meta=(DisplayName="Follow Slot", Category="Companion"))
+struct FCompanionFollowSlotTask : public FStateTreeTaskCommonBase
+{
+	GENERATED_BODY()
+
+	using FInstanceDataType = FCompanionFollowSlotInstanceData;
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+
+	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
+
+private:
+	static void UpdateSlot(FInstanceDataType& InstanceData);
+
+	// 0 for the first bot 1 for the second and so on
+	static int32 GetBotIndex(const APawn* Pawn);
+};
+
+// instance data for Find Make Way
+USTRUCT()
+struct FCompanionFindMakeWayInstanceData
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Context")
+	TObjectPtr<APawn> Pawn;
+
+	// a player slower than this is walking around not running at me
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="cm/s"))
+	float MinPlayerSpeed = 150.f;
+
+	// I'm in the way if Im up to this far ahead of a running player
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="cm"))
+	float LookAhead = 300.f;
+
+	// ...and up to this far from the line they run on
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="cm"))
+	float ClearWidth = 100.f;
+
+	// how far I step to the side
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=0, Units="cm"))
+	float StepAside = 150.f;
+
+	// true while a moving player runs at me and I have floor to step to
+	UPROPERTY(VisibleAnywhere, Category="Output")
+	bool bMakeWay = false;
+
+	// where to step
+	UPROPERTY(VisibleAnywhere, Category="Output")
+	FVector MakeWaySpot = FVector::ZeroVector;
+};
+
+// global task: is a player running at me? Then where do I step?
+USTRUCT(meta=(DisplayName="Find Make Way", Category="Companion"))
+struct FCompanionFindMakeWayTask : public FStateTreeTaskCommonBase
+{
+	GENERATED_BODY()
+
+	using FInstanceDataType = FCompanionFindMakeWayInstanceData;
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+
+	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
+};
+
 // Adds a Stats.MoveSpeed bonus that grows with the distance to the player. Removes it when the state ends
 USTRUCT(meta=(DisplayName="Catch-Up Speed", Category="Companion"))
 struct FCompanionCatchUpSpeedTask : public FStateTreeTaskCommonBase

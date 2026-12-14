@@ -44,6 +44,8 @@ public:
 	void NavigateAbility(APlayerController* PlayerController, int32 Direction);
 	UFUNCTION(BlueprintCallable, Category="Character Select")
 	bool HandlePlayerBack(APlayerController* PlayerController);
+	UFUNCTION(BlueprintCallable, Category="Character Select")
+	void ResetSelection();
 	virtual bool HandleBack_Implementation(APlayerController* Instigator) override;
 	virtual void OnBackPopped_Implementation(APlayerController* Instigator) override;
 	virtual bool HandleUIInputAction_Implementation(EUIInputAction Action, APlayerController* Instigator) override;

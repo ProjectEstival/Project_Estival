@@ -51,6 +51,7 @@ protected:
 	float AudioListenerFollowSpeed = 5.f;
 	
 	// actor to center on. When empty: center of all framed characters.
+	// leave it empty in maps: the camera follows the human players.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shared Camera")
 	TObjectPtr<AActor> FocusTarget;
 	
@@ -64,8 +65,33 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Shared Camera|Distance", meta = (ClampMin = "0", Units = "cm"))
 	float ScreenEdgePadding = 150.0f;
 	
-	UPROPERTY(EditAnywhere, Category = "Shared Camera|Smoothing", meta = (ClampMin = "0"))
-	float FollowSpeed = 5.f;
+	// how soft the follow is. Smaller is snappier and 0 is glued to the players.
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Smoothing", meta = (ClampMin = "0", Units = "s"))
+	float FollowSmoothingTime = 0.15f;
+
+	// smooths the players' speed before the camera predicts with it (for dashes and quick turns)
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Smoothing", meta = (ClampMin = "0", Units = "s"))
+	float VelocitySmoothingTime = 0.1f;
+
+	// The camera never predicts faster than this, so a dash or a knockback can't throw it forward
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Smoothing", meta = (ClampMin = "0", Units = "cm/s"))
+	float MaxPredictedSpeed = 600.f;
+
+	// Extra look in the direction the group moves. 0 means the players stay centred.
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Look Ahead", meta = (ClampMin = "0", Units = "s"))
+	float LookAheadTime = 0.f;
+
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Look Ahead", meta = (ClampMin = "0", Units = "cm"))
+	float MaxLookAhead = 150.f;
+
+	// EstivalSharedCamera.h, private
+	FVector ComputePlayersVelocity(const TArray<AActor*>& Actors) const;
+
+	// the spring's own speed, kept from frame to frame
+	FVector FocusVelocity = FVector::ZeroVector;
+
+	// the players' speed after smoothing
+	FVector SmoothedPlayersVelocity = FVector::ZeroVector;;
 	
 	UPROPERTY(EditAnywhere, Category = "Shared Camera|Smoothing", meta = (ClampMin = "0"))
 	float ZoomOutSpeed = 6.f;
@@ -73,6 +99,19 @@ protected:
 	// when "0" = instant
 	UPROPERTY(EditAnywhere, Category = "Shared Camera|Smoothing", meta = (ClampMin = "0"))
 	float ZoomInSpeed = 1.5f;
+	
+	// Wait this long with the group close together before zooming in
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Smoothing", meta = (ClampMin = "0", Units = "s"))
+	float ZoomInDelay = 0.6f;
+	
+	UPROPERTY()
+	float ZoomInWaitTime = 0.f;
+	
+	UPROPERTY(EditAnywhere, Category = "Shared Camera|Smoothing", meta = (ClampMin = "0", Units = "cm"))
+	float SnapDistance = 2000.f;
+	
+	// where the players were last frame, to spot a teleport
+	FVector LastTargetFocus = FVector::ZeroVector;
 	
 	/** Draws the focus point and each framed character (green = fits at max distance, red = doesn't). */
 	UPROPERTY(EditAnywhere, Category = "Shared Camera|Debug")
@@ -90,8 +129,8 @@ private:
 	void UpdateCamera(float DeltaSeconds, bool bSnap);
 	void GatherFramedActors(TArray<AActor*>& OutActors) const;
 	FVector ComputeFocusLocation(const TArray<AActor*>& Actors) const;
-	float ComputeRequiredDistance(const FVector& FocusLocation, const TArray<AActor*>& Actors) const;
-	float DistanceToFit(const FVector& FocusLocation, const FVector& WorldLocation) const;
+	float ComputeRequiredDistance(const FVector& FocusLocation, const TArray<AActor*>& Actors, float Padding) const;
+	float DistanceToFit(const FVector& FocusLocation, const FVector& WorldLocation, float Padding) const;
 	float GetViewportAspectRatio() const;
 
 	void TakeOverview(APlayerController* PlayerController);

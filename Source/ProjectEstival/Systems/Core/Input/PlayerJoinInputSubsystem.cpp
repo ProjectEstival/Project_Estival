@@ -1,9 +1,10 @@
 #include "Systems/Core/Input/PlayerJoinInputSubsystem.h"
 
-#include "Systems/Core/Profiles/PartySubsystem.h"
-#include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
-#include "Systems/Core/GameModes/MainMenuGameMode.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
+#include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
+#include "Systems/Core/GameModes/MainMenuGameMode.h"
+#include "Systems/Core/GameModes/HUBGameMode.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "GameFramework/GameModeBase.h"
@@ -65,6 +66,7 @@ public:
 		const bool bIsKeyboard = Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
 		// The bug reporter/console/log viewer must receive the key.
 		if (bIsKeyboard && PinnedOwner->IsKeyboardDevelopmentToolKey(Event.GetKey())) return false; 
+		if (PinnedOwner->IsHubGameplay()) return false;
 		if (bIsKeyboard && PinnedOwner->ShouldBlockUnassignedKeyboardInput()) return true;
 		if (PinnedOwner->ShouldBlockInputForModal(Event.GetInputDeviceId()))
 		{
@@ -93,6 +95,7 @@ public:
 		const UPlayerJoinInputSubsystem* PinnedOwner = Owner.Get();
 		if (IsUnrealConsoleActive()) return false;
 		const bool bIsKeyboard = IsValid(PinnedOwner) && Event.GetInputDeviceId() == IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+		if (IsValid(PinnedOwner) && PinnedOwner->IsHubGameplay()) return false;
 		if (bIsKeyboard && PinnedOwner->IsKeyboardDevelopmentToolKey(Event.GetKey())) return false;
 		if (bIsKeyboard && PinnedOwner->ShouldBlockUnassignedKeyboardInput()) return true;
 		if (bIsKeyboard)
@@ -108,6 +111,7 @@ public:
 	virtual bool HandleAnalogInputEvent(FSlateApplication& SlateApp, const FAnalogInputEvent& Event) override
 	{
 		const UPlayerJoinInputSubsystem* PinnedOwner = Owner.Get();
+		if (IsValid(PinnedOwner) && PinnedOwner->IsHubGameplay()) return false;
 		return IsValid(PinnedOwner) && PinnedOwner->ShouldBlockInputForModal(Event.GetInputDeviceId());
 	}
 
@@ -273,6 +277,14 @@ bool UPlayerJoinInputSubsystem::ShouldBlockUnassignedKeyboardInput() const
 	const UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	const FLocalPlayerSessionRecord* Record = Party ? Party->FindPlayerForDevice(DefaultInputDevice) : nullptr;
 	return !Record || !Party->GetProfileId(Record->LocalPlayer.Get()).IsValid();
+}
+
+bool UPlayerJoinInputSubsystem::IsHubGameplay() const
+{
+	const UGameInstance* GI = GetGameInstance();
+	const UPartySubsystem* Party = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	const AGameModeBase* GameMode = GI && GI->GetWorld() ? GI->GetWorld()->GetAuthGameMode() : nullptr;
+	return Party && Party->GetPhase() == EPartyPhase::Gameplay && IsValid(GameMode) && GameMode->IsA<AHUBGameMode>();
 }
 
 void UPlayerJoinInputSubsystem::RestoreLandingPageIfNeeded() const

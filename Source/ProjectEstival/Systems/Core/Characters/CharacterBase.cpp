@@ -258,3 +258,17 @@ bool AEstivalBaseCharacter::IsAlive() const
 {
 	return !bIsDead;
 }
+
+void AEstivalBaseCharacter::ReportHit(AActor* HitInstigator, UAbilityDefinition* Ability, const float Amount, const bool bIsHeal, const bool bCrit)const {
+	
+	if (Amount <= 0.f || !OnHit.IsBound()) return;
+	
+	FOnHitInfo Hit;
+	Hit.Instigator = HitInstigator;
+	Hit.Ability = Ability;
+	Hit.Amount = Amount;
+	Hit.bIsHeal = bIsHeal;
+	Hit.bCrit = bCrit;
+	
+	OnHit.Broadcast(Hit);
+}

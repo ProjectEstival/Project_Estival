@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "FightSummary.h"
+#include "Systems/Core/Characters/CharacterBase.h"
 #include "AC_CombatSession.generated.h"
 
 class UAC_CombatTracker;
@@ -26,14 +27,19 @@ public:
 	/*If there is a current fight it ends it*/
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void EndFight();
+	void SetFightHeld(bool bHeld);
 	
 private:	
 	UFUNCTION()
-	void HandleActivity(float Amount);
+	void HandleActivity(const FOnHitInfo& Hit);
 	
 	UPROPERTY(Transient)
 	TObjectPtr<UAC_CombatTracker> Tracker;
 	
+	void RestartResetTimer();
+	void HandleResetTimerExpired();
+	
 	float ResetDelay = 0.0f;
 	FTimerHandle ResetTimer;
+	bool bFightHeld = false;
 };

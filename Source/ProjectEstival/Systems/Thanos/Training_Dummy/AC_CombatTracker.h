@@ -4,11 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "GameplayTagContainer.h"
+#include "Systems/Core/Characters/CharacterBase.h"
 #include "FightSummary.h"
 #include "AC_CombatTracker.generated.h"
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCombatAmountRecorded, float, Amount);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCombatHitRecorded, const FOnHitInfo&, Hit);
 
 UCLASS( ClassGroup=(Estival), meta=(BlueprintSpawnableComponent))
 class PROJECTESTIVAL_API UAC_CombatTracker : public UActorComponent {
@@ -19,14 +19,10 @@ public:
 	UAC_CombatTracker();
 	
 	UPROPERTY(BlueprintAssignable, Category = "Combat")
-	FOnCombatAmountRecorded OnDamageRecorded;
+	FOnCombatHitRecorded OnDamageRecorded;
 	
 	UPROPERTY(BlueprintAssignable, Category = "Combat")
-	FOnCombatAmountRecorded OnHealingRecorded;
-	
-	/*When paused nothing is recording */
-	UFUNCTION(BlueprintCallable, Category = "Combat")
-	void SetRecordingPaused(bool bPaused);
+	FOnCombatHitRecorded OnHealingRecorded;
 	
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void ResetFight();
@@ -58,10 +54,9 @@ protected:
 
 private:
 	UFUNCTION()
-	void HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser);
-
-	UFUNCTION()
-	void HandleResourceChanged(FGameplayTag Stat, float NewValue, float OldValue, float MaxValue);
+	void HandleHit(const FOnHitInfo& Hit);
+	void RecordDamage(const FOnHitInfo& Hit);
+	void RecordHealing(const FOnHitInfo& Hit);
 
 	void MarkActivity();
 	float PerSecond(float Total) const;
@@ -76,5 +71,4 @@ private:
 	float FirstActivityTime = 0.f;
 	float LastActivityTime = 0.f;
 	bool bFightStarted = false;
-	bool bRecordingPaused = false;
 };

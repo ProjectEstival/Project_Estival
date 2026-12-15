@@ -15,10 +15,33 @@ class UInputAction;
 class UAC_LookAtComponent;
 class UAimComponent;
 class UAC_StatusEffectComponent;
+class UAbilityDefinition;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDeath);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRevived);
+
+USTRUCT(BlueprintType)
+struct PROJECTESTIVAL_API FOnHitInfo {
+	GENERATED_BODY()
+	
+	UPROPERTY(BlueprintReadOnly, Category = "Combat")
+	TObjectPtr<AActor> Instigator=nullptr;
+	
+	UPROPERTY(BlueprintReadOnly, Category = "Combat")
+	TObjectPtr<UAbilityDefinition> Ability = nullptr;
+	
+	UPROPERTY(BlueprintReadOnly, Category = "Combat")
+	float Amount = 0.0f;
+	
+	UPROPERTY(BlueprintReadOnly, Category = "Combat")
+	bool bIsHeal = false;
+	
+	UPROPERTY(BlueprintReadOnly, Category = "Combat")
+	bool bCrit = false;
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHit, const FOnHitInfo&, Event);
 
 /**Base class for every Estival character*/
 UCLASS(Abstract)
@@ -74,6 +97,9 @@ public:
 	
 	UPROPERTY(BlueprintAssignable, Category= "Events")
 	FOnRevived OnRevived;
+	
+	UPROPERTY(BlueprintAssignable, Category= "Events")
+	FOnHit OnHit;
 
 	AEstivalBaseCharacter();
 	virtual void BeginPlay() override;
@@ -141,6 +167,8 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "Health")
 	bool IsAlive() const;
+	
+	void ReportHit(AActor* HitInstigator, UAbilityDefinition* Ability, float Amount, bool bIsHeal, bool bCrit) const;
 	
 private:
 	UFUNCTION()

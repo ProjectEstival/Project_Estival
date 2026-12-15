@@ -18,8 +18,23 @@ void UAC_CombatSession::Initialize(UAC_CombatTracker* InTracker, const float InR
 	Tracker->OnHealingRecorded.AddDynamic(this, &UAC_CombatSession::HandleActivity);
 }
 
-void UAC_CombatSession::HandleActivity(float Ammount) {
-	GetWorld()->GetTimerManager().SetTimer(ResetTimer, this, &UAC_CombatSession::EndFight, ResetDelay, false);
+void UAC_CombatSession::HandleActivity(const FOnHitInfo& Hit) {
+	RestartResetTimer();
+}
+
+void UAC_CombatSession::SetFightHeld(const bool bHeld) {
+	bFightHeld = bHeld;
+	
+	if (!bFightHeld && Tracker && Tracker->HasFightStarted()) RestartResetTimer();
+}
+
+void UAC_CombatSession::RestartResetTimer() {
+	GetWorld()->GetTimerManager().SetTimer(ResetTimer, this, &UAC_CombatSession::HandleResetTimerExpired, ResetDelay, false);
+}
+
+void UAC_CombatSession::HandleResetTimerExpired() {
+	if (bFightHeld) return;
+	EndFight();
 }
 
 void UAC_CombatSession::EndFight() {

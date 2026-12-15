@@ -9,6 +9,7 @@ class UDummySettings;
 class UAC_CombatTracker;
 class UAC_CombatSession;
 class UAC_CombatLog;
+class UAC_TimedTest;
 
 UCLASS()
 class PROJECTESTIVAL_API ATrainingDummy : public AEstivalBaseCharacter {
@@ -34,12 +35,14 @@ protected:
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UAC_CombatLog> CombatLog;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAC_TimedTest> TimedTest;
 
 private:	
 	void ApplyHealthSettings();
 	void ConnectCombatComponents();
 	void ResetHealth();
-	void SetHealthWithoutRecording(float NewHealth);
 	
 	UFUNCTION()
 	void HandleFightEnded(const FFightSummary& Summary);

@@ -3,6 +3,7 @@
 #include "Systems/Thanos/Training_Dummy/AC_CombatTracker.h"
 #include "Systems/Thanos/Training_Dummy/AC_CombatLog.h"
 #include "Systems/Thanos/Training_Dummy/AC_CombatSession.h"
+#include "Systems/Thanos/Training_Dummy/AC_TimedTest.h"
 #include "Systems/Mike/Stats/StatisticsComponent.h"
 #include "Systems/Core/TagDefinitions.h"
 
@@ -18,6 +19,7 @@ ATrainingDummy::ATrainingDummy() {
 	CombatTracker = CreateDefaultSubobject<UAC_CombatTracker>(TEXT("CombatTracker"));
 	CombatSession = CreateDefaultSubobject<UAC_CombatSession>(TEXT("CombatSession"));
 	CombatLog = CreateDefaultSubobject<UAC_CombatLog>(TEXT("CombatLog"));
+	TimedTest = CreateDefaultSubobject<UAC_TimedTest>(TEXT("TimedTest"));
 	
 	Resources->ResourceStats.Add(TagDefinitions::Stats_Resources_Health, FResourceConfig());
 }
@@ -48,8 +50,8 @@ void ATrainingDummy::ApplyHealthSettings() {
 
 void ATrainingDummy::ConnectCombatComponents() {
 	CombatSession->Initialize(CombatTracker, Settings->ResetDelay);
-	CombatLog->Initialize(CombatTracker, CombatSession);
-	
+	TimedTest->Initialize(CombatTracker, CombatSession, Settings->TimedTestDuration);
+	CombatLog->Initialize(CombatTracker, CombatSession, TimedTest);
 	CombatSession->OnFightEnded.AddDynamic(this, &ATrainingDummy::HandleFightEnded);
 }
 
@@ -58,12 +60,6 @@ void ATrainingDummy::HandleFightEnded(const FFightSummary& Summaray) {
 }
 
 void ATrainingDummy::ResetHealth() {
-	SetHealthWithoutRecording(Settings->MaxHealth* Settings->StartHealthPercent);
-}
-
-void ATrainingDummy::SetHealthWithoutRecording(const float NewHealth) {
-	CombatTracker->SetRecordingPaused(true);
-	Resources->SetCurrent(TagDefinitions::Stats_Resources_Health, NewHealth);
-	CombatTracker->SetRecordingPaused(false);
+	Resources->SetCurrent(TagDefinitions::Stats_Resources_Health, Settings->MaxHealth* Settings->StartHealthPercent);
 }
 

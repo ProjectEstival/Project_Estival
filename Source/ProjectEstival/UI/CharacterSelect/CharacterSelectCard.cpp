@@ -49,10 +49,10 @@ void UCharacterSelectCard::SetProfile(const FText& InProfileName, const FLinearC
 	if (TagBorder) TagBorder->SetBrushColor(InProfileColor);
 }
 
-void UCharacterSelectCard::SetInputPrompts(const FInputPromptSet& PromptSet) const
+void UCharacterSelectCard::SetInputPrompts(const FInputPromptSet& PromptSet)
 {
-	if (PrevChar) PrevChar->SetBrushFromTexture(PromptSet.PreviousCharacter);
-	if (NextChar) NextChar->SetBrushFromTexture(PromptSet.NextCharacter);
+	InputPromptSet = PromptSet;
+	SetSelected(bIsSelected); // Update Prompts
 }
 
 void UCharacterSelectCard::SetLoadout(const ULoadout* InLoadout)
@@ -65,6 +65,13 @@ void UCharacterSelectCard::SetLoadout(const ULoadout* InLoadout)
 void UCharacterSelectCard::SetSelected(const bool bInSelected)
 {
 	bIsSelected = bInSelected;
+	if (InputPromptSet.IsSet())
+	{
+		if (PrevChar) PrevChar->SetVisibility(bIsSelected ? ESlateVisibility::Hidden : ESlateVisibility::Visible);
+		if (NextChar) NextChar->SetVisibility(bIsSelected ? ESlateVisibility::Hidden : ESlateVisibility::Visible);
+		if (MainPromptIcon) MainPromptIcon->SetBrushFromTexture(bIsSelected ? InputPromptSet->Back : InputPromptSet->Submit);
+		if (MainPromptLabel) MainPromptLabel->SetText(bIsSelected ? FText::FromString(TEXT("Edit Selection")) : FText::FromString(TEXT("Lock In")));
+	}
 	RefreshBackground();
 }
 

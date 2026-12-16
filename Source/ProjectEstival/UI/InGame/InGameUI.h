@@ -5,6 +5,7 @@
 
 #include "InGameUI.generated.h"
 
+class UCanvasPanel;
 class UPanelWidget;
 class UPlayerCard;
 
@@ -24,7 +25,7 @@ protected:
 	float PlayerCardPadding = 20.0f;
 	
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UPanelWidget> PlayerCardsPanel;
+	TObjectPtr<UCanvasPanel> PlayerCardsPanel;	// TObjectPtr<UPanelWidget> PlayerCardsPanel; // Previously used for cards in bottom center
 	
 private:
 	UPROPERTY(Transient)

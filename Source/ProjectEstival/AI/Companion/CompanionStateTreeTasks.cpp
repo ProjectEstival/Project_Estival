@@ -21,6 +21,7 @@
 #include "Systems/Maria/Interaction System/InteractionComponent.h"
 #include "Systems/Maria/Revive System/ReviveComponent.h"
 #include "Systems/Mike/Combat/ResourceComponent.h"
+#include "Systems/Mike/Stats/StatisticsComponent.h"
 #include "Systems/Core/TagDefinitions.h"
 
 
@@ -666,6 +667,204 @@ void FCompanionReviveTask::ExitState(FStateTreeExecutionContext& Context, const 
 	{
 		Interaction->StopInteract();
 	}
+}
+
+// ---------- Catch-Up Speed ----------
+
+EStateTreeRunStatus FCompanionCatchUpSpeedTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
+	InstanceData.CurrentBonus = 0.f;
+	UpdateBonus(InstanceData);
+	return EStateTreeRunStatus::Running;
+}
+
+EStateTreeRunStatus FCompanionCatchUpSpeedTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
+{
+	UpdateBonus(Context.GetInstanceData(*this));
+	return EStateTreeRunStatus::Running;
+}
+
+void FCompanionCatchUpSpeedTask::ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	// the state ends for any reason: back to normal speed
+	SetBonus(Context.GetInstanceData(*this), 0.f);
+}
+
+void FCompanionCatchUpSpeedTask::UpdateBonus(FInstanceDataType& InstanceData)
+{
+	// 3 m gives 0, 9 m gives 50, and it never goes past either end
+	const float Bonus = FMath::GetMappedRangeValueClamped(
+		FVector2f(InstanceData.StartDistance, InstanceData.FullDistance),
+		FVector2f(0.f, InstanceData.MaxBonus),
+		InstanceData.Distance);
+
+	// to the nearest 10% step: 25 becomes 30, 4 becomes 0
+	SetBonus(InstanceData, FMath::GridSnap(Bonus, InstanceData.Step));
+}
+
+void FCompanionCatchUpSpeedTask::SetBonus(FInstanceDataType& InstanceData, const float Bonus)
+{
+	if (FMath::IsNearlyEqual(Bonus, InstanceData.CurrentBonus))
+	{
+		return;
+	}
+
+	const AEstivalBaseCharacter* Me = Cast<AEstivalBaseCharacter>(InstanceData.Pawn);
+	UStatisticsComponent* Stats = Me ? Me->GetStatistics() : nullptr;
+	if (!Stats)
+	{
+		return;
+	}
+	
+	const UObject* Source = FCompanionCatchUpSpeedTask::StaticStruct();
+	Stats->RemoveAllFromSource(Source);
+
+	if (Bonus > 0.f)
+	{
+		FStatModifier Modifier;
+		Modifier.Value = Bonus;
+		Modifier.bAsPercentage = true;
+		Stats->AddModifier(TagDefinitions::Stats_MoveSpeed, Modifier, Source);
+	}
+
+	InstanceData.CurrentBonus = Bonus;
+	UE_LOG(LogCompanionAI, Log, TEXT("%s catch-up +%.0f%%"), *GetNameSafe(InstanceData.Pawn), Bonus);
+}
+
+// ------------ Follow Slot -----------
+
+EStateTreeRunStatus FCompanionFollowSlotTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	UpdateSlot(Context.GetInstanceData(*this));
+	return EStateTreeRunStatus::Running;
+}
+
+EStateTreeRunStatus FCompanionFollowSlotTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
+{
+	UpdateSlot(Context.GetInstanceData(*this));
+	return EStateTreeRunStatus::Running;
+}
+
+void FCompanionFollowSlotTask::UpdateSlot(FInstanceDataType& InstanceData)
+{
+	InstanceData.bTargetMoving = false;
+	const APawn* Me = InstanceData.Pawn;
+	const APawn* Player = InstanceData.FollowTarget;
+	if (!Me || !Player)
+	{
+		return;
+	}
+
+	// how the player moves
+	FVector Velocity = Player->GetVelocity();
+	Velocity.Z = 0.f;
+	InstanceData.bTargetMoving = Velocity.Size() > InstanceData.MovingSpeed;
+	if (InstanceData.bTargetMoving)
+	{
+		InstanceData.LastDirection = Velocity.GetSafeNormal();
+	}
+
+	// this bot's angle
+	const int32 Count = InstanceData.SlotAngles.Num();
+	const float Angle = Count > 0 ? InstanceData.SlotAngles[GetBotIndex(Me) % Count] : 180.f;
+	const FVector Offset = InstanceData.LastDirection.RotateAngleAxis(Angle, FVector::UpVector) * InstanceData.SlotDistance;
+
+	//where the player will be in LeadTime seconds + plus the offset
+	const FVector PlayerLocation = Player->GetActorLocation();
+	const FVector Wanted = PlayerLocation + Velocity * InstanceData.LeadTime + Offset;
+
+	// a wall between the player and the slot -> stop at the wall
+	FVector Slot = Wanted;
+	UNavigationSystemV1::NavigationRaycast(Me->GetWorld(), PlayerLocation, Wanted, Slot);
+
+	InstanceData.SlotLocation = Slot;
+	InstanceData.DistanceToSlot = static_cast<float>(FVector::Dist2D(Me->GetActorLocation(), Slot));
+
+	if (InstanceData.bDrawDebug)
+	{
+		DrawDebugSphere(Me->GetWorld(), Slot, 30.f, 8, FColor::Cyan, false, -1.f, 0, 2.f);
+	}
+}
+
+int32 FCompanionFollowSlotTask::GetBotIndex(const APawn* Pawn)
+{
+	int32 Index = 0;
+	for (TActorIterator<ACompanionAIController> It(Pawn->GetWorld()); It; ++It, ++Index)
+	{
+		if (It->GetPawn() == Pawn)
+		{
+			return Index;
+		}
+	}
+	return 0;
+}
+
+// --------- Find Make Way --------
+
+EStateTreeRunStatus FCompanionFindMakeWayTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
+{
+	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
+	InstanceData.bMakeWay = false;
+
+	const APawn* Me = InstanceData.Pawn;
+	UWorld* World = Me ? Me->GetWorld() : nullptr;
+	if (!World)
+	{
+		return EStateTreeRunStatus::Running;
+	}
+	const FVector MyLocation = Me->GetActorLocation();
+
+	// every playewr like Find Follow Target. Bots have AI controllers so they're never in this list
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PlayerController = It->Get();
+		const APawn* Player = PlayerController ? PlayerController->GetPawn() : nullptr;
+		if (!Player)
+		{
+			continue;
+		}
+
+		// running? On the floor only
+		FVector Velocity = Player->GetVelocity();
+		Velocity.Z = 0.f;
+		if (Velocity.Size() < InstanceData.MinPlayerSpeed)
+		{
+			continue;
+		}
+		const FVector Direction = Velocity.GetSafeNormal();
+
+		// split "player to me" into how far ahead and how far to the side
+		FVector ToMe = MyLocation - Player->GetActorLocation();
+		ToMe.Z = 0.f;
+		const float Ahead = static_cast<float>(FVector::DotProduct(ToMe, Direction));
+		const FVector Side = ToMe - Direction * Ahead;
+		if (Ahead <= 0.f || Ahead > InstanceData.LookAhead || Side.Size() > InstanceData.ClearWidth)
+		{
+			continue;
+		}
+
+		// step away from their line, on the side I'm already on. Right on the line? Go to their right
+		const FVector Away = Side.IsNearlyZero() ? FVector::CrossProduct(FVector::UpVector, Direction) : Side.GetSafeNormal();
+
+		// floor there? NavigationRaycast returns true when the way is blocked ansd then try the other side
+		FVector Spot;
+		bool bBlocked = UNavigationSystemV1::NavigationRaycast(World, MyLocation, MyLocation + Away * InstanceData.StepAside, Spot);
+		if (bBlocked)
+		{
+			bBlocked = UNavigationSystemV1::NavigationRaycast(World, MyLocation, MyLocation - Away * InstanceData.StepAside, Spot);
+		}
+
+		// both sides are blocked? then I can't help this player maybe the next one :P
+		if (!bBlocked)
+		{
+			InstanceData.bMakeWay = true;
+			InstanceData.MakeWaySpot = Spot;
+			break;
+		}
+	}
+
+	return EStateTreeRunStatus::Running;
 }
 
 // ------- DEBUG

@@ -59,6 +59,7 @@ private:
 	bool HandleKeyDown(const FKeyEvent& Event) const;
 	void AssociateConnectedDevices() const;
 	bool ShouldBlockUnassignedKeyboardInput() const;
+	bool IsHubGameplay() const;
 	void RestoreLandingPageIfNeeded() const;
 	int32 MaxLocalPlayers = 4;
 	ELocalDeviceJoinPolicy DeviceJoinPolicy = ELocalDeviceJoinPolicy::OnePlayerPerDevice;
@@ -70,6 +71,10 @@ private:
 	// The mapper's first-free-user result changes after devices are removed. Preserve each device's selected platform-user slot for this game-instance session.
 	mutable TMap<FInputDeviceId, FPlatformUserId> DevicePlatformUsers;
 	void HandleDeviceConnectionChange(EInputDeviceConnectionState ConnectionState, FPlatformUserId PlatformUserId, FInputDeviceId InputDeviceId) const;
+	
+	// Console Checking
+	FDelegateHandle ConsoleStateHandle;
+	bool bOtherPlayersFrozen = false;
 	static bool IsKeyboardDevelopmentToolKey(const FKey& Key);
-	void SetOtherPlayersFrozen(bool bFrozen) const;
+	void SetOtherPlayersFrozen(bool bFrozen);
 };

@@ -20,7 +20,7 @@ void UAbilityActivation::Start(ULoadoutComponent* InLoadout, const FGameplayTag 
 
 	const float AttackSpeed = Loadout->GetAttackSpeed();
 	if (UStatisticsComponent* Stats = Loadout->GetStats()) Stats->AddModifierSet(Ability->ActiveModifiers, this);
-	PlayMontage(AttackSpeed);
+	if (!Ability->bMontageOnCommit) PlayMontage(AttackSpeed);
 
 	UAbilityEffect::ExecuteAll(Ability->Effects, Loadout->MakeContext(Slot, Ability, this));
 
@@ -51,6 +51,13 @@ bool UAbilityActivation::Commit()
 
 	bCommitted = true;
 	Loadout->OnAbilityCommitted.Broadcast(Slot, Ability);
+
+	if (bActive && Ability->bMontageOnCommit)
+	{
+		PlayMontage(Loadout->GetAttackSpeed());
+		// The ability now lasts until the montage ends.
+		if (bMontagePlaying && Ability->ActiveDuration <= 0.f) bTimeUp = false;
+	}
 	return bActive;
 }
 

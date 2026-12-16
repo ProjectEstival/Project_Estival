@@ -1,6 +1,4 @@
 #include "Systems/Thanos/Training_Dummy/AC_CombatTracker.h"
-#include "Systems/Mike/Combat/ResourceComponent.h"
-#include "Systems/Core/TagDefinitions.h"
 #include "Engine/World.h"
 
 // Sets default values for this component's properties
@@ -13,39 +11,30 @@ UAC_CombatTracker::UAC_CombatTracker() {
 // Called when the game starts
 void UAC_CombatTracker::BeginPlay() {
 	Super::BeginPlay();
-
-	AActor* Owner = GetOwner();
-	Owner->OnTakeAnyDamage.AddDynamic(this, &UAC_CombatTracker::HandleTakeAnyDamage);
-	
-	if (UResourceComponent* Resources = Owner->FindComponentByClass<UResourceComponent>()) {
-		Resources->OnResourceChanged.AddDynamic(this, &UAC_CombatTracker::HandleResourceChanged);
+	if (AEstivalBaseCharacter* Character = Cast<AEstivalBaseCharacter>(GetOwner())) {
+		Character->OnHit.AddDynamic(this, &UAC_CombatTracker::HandleHit);
 	}
 }
 
-//Handle Damage
-void UAC_CombatTracker::HandleTakeAnyDamage(AActor* DamageActor, const float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser) {
-	if (bRecordingPaused || Damage <= 0.f) return;
-	
-	MarkActivity();
-	TotalDamage += Damage;
-	LastDamage = Damage;
-	
-	OnDamageRecorded.Broadcast(Damage);
+void UAC_CombatTracker::HandleHit(const FOnHitInfo& Hit) {
+	if (Hit.bIsHeal) RecordHealing(Hit);
+	else RecordDamage(Hit);
 }
 
-//Handle Healing
-void UAC_CombatTracker::HandleResourceChanged(const FGameplayTag Stat, const float NewValue, const float OldValue, float MaxValue) {
-	if (bRecordingPaused || !Stat.MatchesTagExact(TagDefinitions::Stats_Resources_Health)) return;
-
-	//damage is recorded from OnTakeAnyDamage, so only HP going up counts here
-	const float Healed = NewValue - OldValue;
-	if (Healed <= 0.f) return;
-
+void UAC_CombatTracker::RecordDamage(const FOnHitInfo& Hit) {
 	MarkActivity();
-	TotalHealing += Healed;
-	LastHealing = Healed;
+	TotalDamage += Hit.Amount;
+	LastDamage = Hit.Amount;
+	
+	OnDamageRecorded.Broadcast(Hit);
+}
 
-	OnHealingRecorded.Broadcast(Healed);
+void UAC_CombatTracker::RecordHealing(const FOnHitInfo& Hit) {
+	MarkActivity();
+	TotalHealing += Hit.Amount;
+	LastHealing = Hit.Amount;
+	
+	OnHealingRecorded.Broadcast(Hit);
 }
 
 void UAC_CombatTracker::MarkActivity() {
@@ -58,10 +47,6 @@ void UAC_CombatTracker::MarkActivity() {
 	}
 
 	LastActivityTime = Now;
-}
-
-void UAC_CombatTracker::SetRecordingPaused(const bool bPaused) {
-	bRecordingPaused = bPaused;
 }
 
 void UAC_CombatTracker::ResetFight() {

@@ -24,4 +24,10 @@ public:
 	/**Seconds outside of combat for the dummy to reset*/
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dummy|Fight", meta = (ClampMin = 0.5, Units = "s"))
 	float ResetDelay = 3.f;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dummy|Timed Test", meta = (ClampMin = 0, Units = "s"))
+	float TimedTestDuration = 60.f;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dummy|Export")
+	bool bExportCsv = true;
 };

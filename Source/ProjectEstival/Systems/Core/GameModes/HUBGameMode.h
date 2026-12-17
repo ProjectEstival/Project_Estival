@@ -23,6 +23,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Hub|Character Select")
 	void ReturnToCharacterSelect();
 	
+	// Clears the current character associations before returning to the main menu
+	UFUNCTION(BlueprintCallable, Category = "Hub")
+	void ReturnToMainMenu();
+	
 	UFUNCTION(BlueprintPure, Category = "Hub")
 	TArray<APlayerBase*> GetParty() const;
 	
@@ -38,7 +42,10 @@ private:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hub|UI", meta = (AllowPrivateAccess = "true"))
 	TSubclassOf<UUserWidget> InGameWidgetClass;
 	
-	/** Space between heroes when the party is lined up at a floor's start. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hub|Maps", meta = (AllowPrivateAccess = "true"))
+	TSoftObjectPtr<UWorld> MainMenuMap;
+	
+	// Space between heroes when the party is lined up at a floor's start
 	static constexpr float PartySpacing = 150.f;
 	UPROPERTY(Transient)
 	TSubclassOf<UUserWidget> CharacterSelectWidgetClass;
@@ -48,8 +55,10 @@ private:
 	void BindCharacterSelectScreen();
 	UFUNCTION()
 	void HandleAllPlayersSelected();
+	bool HasCompletePartySelection() const;
 	void SpawnParty();
 	void ClearParty();
+	void ClearCharacterSelections() const;
 	void SetHUDBaseWidget(TSubclassOf<UUserWidget> WidgetClass, EManagedUIInputMode InputMode, bool bShowCursor) const;
 	FTransform GetPartyStartTransform();
 };

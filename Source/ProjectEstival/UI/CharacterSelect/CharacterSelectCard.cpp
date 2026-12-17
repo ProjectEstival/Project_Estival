@@ -52,7 +52,9 @@ void UCharacterSelectCard::SetProfile(const FText& InProfileName, const FLinearC
 void UCharacterSelectCard::SetInputPrompts(const FInputPromptSet& PromptSet)
 {
 	InputPromptSet = PromptSet;
-	SetSelected(bIsSelected); // Update Prompts
+	if (PrevChar) PrevChar->SetBrushFromTexture(InputPromptSet->PreviousCharacter);
+	if (NextChar) NextChar->SetBrushFromTexture(InputPromptSet->NextCharacter);
+	SetSelected(bIsSelected); // Update prompt state
 }
 
 void UCharacterSelectCard::SetLoadout(const ULoadout* InLoadout)

@@ -10,7 +10,7 @@
 class USphereComponent;
 
 /** Interactable that only works when every player's pawn is within the range of it. 
- * IMPORTANT: When creating a subclass either don't override the IInteractable methods or add a call to base.
+ * IMPORTANT: When creating a subclass either don't override the IInteractable TryInteract & CanInteract or add a call to base function.
  * The method that should be overriden is OnInteract.
  */
 UCLASS(Blueprintable)

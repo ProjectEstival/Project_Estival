@@ -11,4 +11,7 @@ class PROJECTESTIVAL_API AMainMenuGameMode : public AGameModeBase
 {
 	GENERATED_BODY()
 	
+public:
+	UPROPERTY(EditDefaultsOnly)
+	bool bAllowOnboarding = false;  
 };

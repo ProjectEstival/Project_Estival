@@ -4,6 +4,7 @@
 #include "UI/HUDs/HUDBase.h"
 #include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Characters/PlayerBase.h"
+#include "Systems/Dimitris/LevelLoadingSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/GameInstance.h"
@@ -43,6 +44,7 @@ void AHUBGameMode::BindCharacterSelectScreen()
 	{
 		CharacterSelectWidgetClass = CharacterSelectScreen->GetClass();
 		CharacterSelectScreen->OnAllPlayersSelected.AddUniqueDynamic(this, &AHUBGameMode::HandleAllPlayersSelected);
+		if (HasCompletePartySelection()) HandleAllPlayersSelected();
 		return;
 	}
 	GetWorldTimerManager().SetTimer(BindCharacterSelectTimer, this, &AHUBGameMode::BindCharacterSelectScreen, 0.1f, false);
@@ -54,6 +56,22 @@ void AHUBGameMode::HandleAllPlayersSelected()
 	SpawnParty();
 	bHasSpawnedParty = !Party.IsEmpty();
 	if (bHasSpawnedParty && InGameWidgetClass) SetHUDBaseWidget(InGameWidgetClass, EManagedUIInputMode::GameOnly, true);
+}
+
+bool AHUBGameMode::HasCompletePartySelection() const
+{
+	const UGameInstance* GI = GetGameInstance();
+	const UPartySubsystem* PartySubsystem = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	if (!PartySubsystem) return false;
+	
+	int32 ActivePartySize = 0;
+	for (const FPartySlot& Slot : PartySubsystem->GetSlots())
+	{
+		if (!Slot.ProfileId.IsValid() || !IsValid(Slot.LocalPlayer.Get())) continue;
+		++ActivePartySize;
+		if (!Slot.SelectedCharacter) return false;
+	}
+	return ActivePartySize > 0;
 }
 
 void AHUBGameMode::SpawnParty()
@@ -68,7 +86,7 @@ void AHUBGameMode::SpawnParty()
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	for (const FPartySlot& Slot : PartySubsystem->GetSlots())
 	{
-		ULocalPlayer* LocalPlayer = Slot.LocalPlayer.Get();
+		const ULocalPlayer* LocalPlayer = Slot.LocalPlayer.Get();
 		APlayerController* PlayerController = LocalPlayer ? LocalPlayer->GetPlayerController(GetWorld()) : nullptr;
 		if (!IsValid(PlayerController) || !Slot.SelectedCharacter) continue;
 		APlayerBase* Hero = Cast<APlayerBase>(PlayerController->GetPawn());
@@ -105,20 +123,40 @@ void AHUBGameMode::ReturnToCharacterSelect()
 {
 	if (!bHasSpawnedParty) return;
 	ClearParty();
-	if (UPartySubsystem* PartySubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr)
-	{
-		PartySubsystem->SelectedCharacters.Empty();
-		for (const FPartySlot& Slot : PartySubsystem->GetSlots())
-		{
-			if (Slot.SelectedCharacter) PartySubsystem->SetSelectedCharacter(Slot.SlotIndex, nullptr);
-		}
-		PartySubsystem->SetPhase(EPartyPhase::CharacterSelect);
-	}
+	ClearCharacterSelections();
+	if (UPartySubsystem* PartySubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr) PartySubsystem->SetPhase(EPartyPhase::CharacterSelect);
 	if (CharacterSelectWidgetClass)
 	{
 		CharacterSelectScreen = nullptr;
 		SetHUDBaseWidget(CharacterSelectWidgetClass, EManagedUIInputMode::GameAndUI, false);
 		GetWorldTimerManager().SetTimerForNextTick(this, &AHUBGameMode::BindCharacterSelectScreen);
+	}
+}
+
+void AHUBGameMode::ReturnToMainMenu()
+{
+	ClearParty();
+	ClearCharacterSelections();
+	if (UPartySubsystem* PartySubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr) PartySubsystem->SetPhase(EPartyPhase::MainMenu);
+	
+	if (MainMenuMap.IsNull())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[HUBGameMode] No MainMenuMap configured, staying in the hub."));
+		return;
+	}
+	if (ULevelLoadingSubsystem* LevelLoadingSubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<ULevelLoadingSubsystem>() : nullptr) LevelLoadingSubsystem->LoadLevelByReference(MainMenuMap);
+}
+
+void AHUBGameMode::ClearCharacterSelections() const
+{
+	const UGameInstance* GI = GetGameInstance();
+	UPartySubsystem* PartySubsystem = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
+	if (!PartySubsystem) return;
+	
+	PartySubsystem->SelectedCharacters.Empty();
+	for (const FPartySlot& Slot : PartySubsystem->GetSlots())
+	{
+		if (Slot.SelectedCharacter) PartySubsystem->SetSelectedCharacter(Slot.SlotIndex, nullptr);
 	}
 }
 

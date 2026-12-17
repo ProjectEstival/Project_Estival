@@ -11,6 +11,13 @@ bool FValidator::IsPlayable(const FWave& Wave, const FGrid& Grid, const TArray<F
  
 	//Where players can walk from start
 	OutReachable = FindReachableCells(StartCell, Wave, Grid, Modules);
+	
+	for (int32 CellIndex =0; CellIndex < Wave.NumCells(); ++CellIndex) {
+		const bool bSpecial = Modules[Wave.GetCollapsedModule(CellIndex)].RoomType != ERoomType::Normal;
+		if (bSpecial && !OutReachable.Contains(CellIndex)) {
+			return false;
+		}
+	}
  
 	//Have we exceeded the minimum room requirement
 	return OutReachable.Num() >= MinRoomCount;

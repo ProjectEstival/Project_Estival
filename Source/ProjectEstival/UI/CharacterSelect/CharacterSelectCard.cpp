@@ -1,5 +1,6 @@
 #include "UI/CharacterSelect/CharacterSelectCard.h"
 
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Mike/Combat/Loadouts/Loadout.h"
 #include "GameFramework/PlayerController.h"
 #include "Components/TextBlock.h"
@@ -48,6 +49,14 @@ void UCharacterSelectCard::SetProfile(const FText& InProfileName, const FLinearC
 	if (TagBorder) TagBorder->SetBrushColor(InProfileColor);
 }
 
+void UCharacterSelectCard::SetInputPrompts(const FInputPromptSet& PromptSet)
+{
+	InputPromptSet = PromptSet;
+	if (PrevChar) PrevChar->SetBrushFromTexture(InputPromptSet->PreviousCharacter);
+	if (NextChar) NextChar->SetBrushFromTexture(InputPromptSet->NextCharacter);
+	SetSelected(bIsSelected); // Update prompt state
+}
+
 void UCharacterSelectCard::SetLoadout(const ULoadout* InLoadout)
 {
 	LoadoutColor = InLoadout ? InLoadout->LoadoutColor : FLinearColor::White;
@@ -58,6 +67,13 @@ void UCharacterSelectCard::SetLoadout(const ULoadout* InLoadout)
 void UCharacterSelectCard::SetSelected(const bool bInSelected)
 {
 	bIsSelected = bInSelected;
+	if (InputPromptSet.IsSet())
+	{
+		if (PrevChar) PrevChar->SetVisibility(bIsSelected ? ESlateVisibility::Hidden : ESlateVisibility::Visible);
+		if (NextChar) NextChar->SetVisibility(bIsSelected ? ESlateVisibility::Hidden : ESlateVisibility::Visible);
+		if (MainPromptIcon) MainPromptIcon->SetBrushFromTexture(bIsSelected ? InputPromptSet->Back : InputPromptSet->Submit);
+		if (MainPromptLabel) MainPromptLabel->SetText(bIsSelected ? FText::FromString(TEXT("Edit Selection")) : FText::FromString(TEXT("Lock In")));
+	}
 	RefreshBackground();
 }
 
@@ -67,7 +83,7 @@ void UCharacterSelectCard::SetTargeted(const bool bInTargeted)
 	RefreshCharacterTitleColor();
 }
 
-void UCharacterSelectCard::SetPlayerAssigned(const bool bIsAssigned)
+void UCharacterSelectCard::SetPlayerAssigned(const bool bIsAssigned) const
 {
 	if (LoadoutView) LoadoutView->SetVisibility(bIsAssigned ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	if (AIView) AIView->SetVisibility(bIsAssigned ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);

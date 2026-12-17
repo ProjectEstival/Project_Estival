@@ -1,6 +1,6 @@
 #include "UI/Profiles/ProfileDisplayEntry.h"
 
-#include "Systems/Core/Profiles/LocalPlayerSessionDirectory.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSubsystem.h"
 #include "Systems/Core/Profiles/PlayerProfileSaveGame.h"
 #include "Components/TextBlock.h"
@@ -15,7 +15,7 @@ bool UProfileDisplayEntry::SetPlayer(ULocalPlayer* LocalPlayer)
 	if (!IsValid(LocalPlayer)) return false;
 	
 	const UGameInstance* GI = GetGameInstance();
-	const ULocalPlayerSessionDirectory* Directory = GI ? GI->GetSubsystem<ULocalPlayerSessionDirectory>() : nullptr;
+	const UPartySubsystem* Directory = GI ? GI->GetSubsystem<UPartySubsystem>() : nullptr;
 	const UPlayerProfileSubsystem* Profiles = GI ? GI->GetSubsystem<UPlayerProfileSubsystem>() : nullptr;
 	const FGuid ProfileId = Directory ? Directory->GetProfileId(LocalPlayer) : FGuid();
 	const UPlayerProfileSaveGame* ProfileSave = Profiles && ProfileId.IsValid() ? Profiles->GetProfile(LocalPlayer) : nullptr;

@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Systems/Core/Profiles/PartySubsystem.h"
 
 void AMainMenuHUD::BeginPlay()
 {
@@ -16,6 +17,7 @@ void AMainMenuHUD::BeginPlay()
     // Only local player 0's HUD manages global onboarding UI
     ULocalPlayer* FirstPlayer = GI->GetLocalPlayerByIndex(0);
     if (OwningPC->GetLocalPlayer() != FirstPlayer) return;
+	if (UPartySubsystem* Party = GI->GetSubsystem<UPartySubsystem>()) Party->SetPhase(EPartyPhase::MainMenu);
     
     // Player profile setup
     PlayerProfileSubsystem = GI->GetSubsystem<UPlayerProfileSubsystem>();
@@ -27,7 +29,6 @@ void AMainMenuHUD::BeginPlay()
     PlayerProfileSubsystem->OnPlayerDisconnected.AddDynamic(this, &AMainMenuHUD::HandlePlayerDisconnected);
     PlayerProfileSubsystem->OnProfileReleased.AddDynamic(this, &AMainMenuHUD::HandleProfileReleased);
     
-    PlayerProfileSubsystem->RequireProfileForFirstPlayer(FirstPlayer);
 }
 void AMainMenuHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
@@ -101,9 +102,6 @@ void AMainMenuHUD::HandleProfileSelectionCancelled(ULocalPlayer* LocalPlayer)
             ActivePopup->CloseCardOptions();
             return;
         }
-        
-        // Never close onboarding popup for the mandatory player
-        if (PlayerProfileSubsystem->IsMandatoryProfilePlayer(LocalPlayer)) return;
         
         ActivePopup->OnProfileSelected.RemoveDynamic(this, &AMainMenuHUD::HandleProfileSelected);
         ActivePopup->OnProfileSelectionCancelled.RemoveDynamic(this, &AMainMenuHUD::HandleProfileSelectionCancelled);

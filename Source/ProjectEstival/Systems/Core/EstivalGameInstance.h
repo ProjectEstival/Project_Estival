@@ -6,27 +6,33 @@
 
 #include "EstivalGameInstance.generated.h"
 
+class UInputPromptData;
 class APlayerBase;
+class UUserWidget;
 
 UCLASS()
 class PROJECTESTIVAL_API UEstivalGameInstance : public UGameInstance
 {
 	GENERATED_BODY()
+	
+public:
+	FActorPoolSettings GetActorPoolSettings(const TSubclassOf<AActor> ActorClass) const { return ActorPoolSettings.FindRef(ActorClass); }
+	
+	TSet<TSubclassOf<APlayerBase>> GetHeroClasses() const { return PlayerHeroes; }
+
+	TSubclassOf<UUserWidget> GetLoadingScreenClass() const { return LoadingScreenClass; }
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input Prompts")
+	TObjectPtr<UInputPromptData> InputPromptData;
+	
 protected:
 	UPROPERTY(EditDefaultsOnly)
 	TSet<TSubclassOf<APlayerBase>> PlayerHeroes;
 	
 	UPROPERTY(EditDefaultsOnly, meta = (MustImplement = "/Script/ProjectEstival.Poolable"))
 	TMap<TSubclassOf<AActor>, FActorPoolSettings> ActorPoolSettings;
-	
-public:
-	FActorPoolSettings GetActorPoolSettings(const TSubclassOf<AActor> ActorClass) const
-	{
-		return ActorPoolSettings.FindRef(ActorClass);
-	}
-	
-	TSet<TSubclassOf<APlayerBase>> GetHeroClasses() const
-	{
-		return PlayerHeroes;
-	}
+
+	// Shown on every level change and floor build.
+	UPROPERTY(EditDefaultsOnly, Category = "Loading")
+	TSubclassOf<UUserWidget> LoadingScreenClass;
 };

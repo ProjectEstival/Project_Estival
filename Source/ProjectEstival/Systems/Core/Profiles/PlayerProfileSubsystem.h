@@ -52,10 +52,6 @@ public:
     void ContinueOnboarding() const;
     bool IsPlayerRegistered(ULocalPlayer* LocalPlayer) const;
 	
-	// Mandatory onboarding 
-    void RequireProfileForFirstPlayer(ULocalPlayer* LocalPlayer) const;
-    bool IsMandatoryProfilePlayer(const ULocalPlayer* LocalPlayer) const;
-    
 	// Input
 	void SetJoinInputEnabled(bool bEnabled); // Device joining is available only while the main-menu flow is active
     bool HandlePreprocessorJoinKeyDown(const FKeyEvent& KeyEvent) const; // Called by UPlayerJoinInputSubsystem after it filters the raw Slate key event
@@ -93,4 +89,5 @@ private:
     bool IsProfileTaken(const FGuid& ProfileId) const;
     bool AssignProfile(ULocalPlayer* LocalPlayer, const FGuid& ProfileId) const;
     void ReleaseProfile(ULocalPlayer* LocalPlayer) const;
+	void CompactPlayersAfterDisconnect(ULocalPlayer* LeavingPlayer);
 };

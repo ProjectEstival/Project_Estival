@@ -6,6 +6,8 @@
 
 #include "PlayerCard.generated.h"
 
+class UCanvasPanel;
+class UHorizontalBox;
 class UMaterialInstanceDynamic;
 class UProgressBar;
 class APlayerBase;
@@ -21,7 +23,9 @@ class PROJECTESTIVAL_API UPlayerCard : public UUserWidget
 public:
 	UFUNCTION(BlueprintCallable, Category = "Game HUD")
 	void InitializeCard(APlayerBase* InPlayer, int32 InPartyIndex, const FLinearColor& InPlayerColor);
-	
+	void SetMirrored(bool bMirror) const;
+	void SetCardAlignment(const FVector2D& Alignment) const;
+
 	UFUNCTION(BlueprintPure, Category = "Game HUD")
 	APlayerBase* GetPlayer() const { return Player; }
 	
@@ -31,6 +35,9 @@ public:
 protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual void NativeDestruct() override;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UCanvasPanel> CardPanel;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UBorder> CardBorder;
@@ -46,6 +53,12 @@ protected:
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> CharacterTitle;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UImage> Avatar;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UHorizontalBox> HorizontalLayout;
 	
 	UPROPERTY(BlueprintReadOnly, Category = "Game HUD")
 	TObjectPtr<APlayerBase> Player = nullptr;
@@ -77,9 +90,11 @@ protected:
 	
 private:
 	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> AvatarMaterial;
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> AbilityMaterials;
 	TArray<FGameplayTag> AbilitySlotTags;
 	
+	void SetAvatar(UTexture2D* Icon);
 	void SetAbilityIcon(int32 AbilityIndex, class UTexture2D* Icon);
 	void UpdateAbilityCooldowns();
 	

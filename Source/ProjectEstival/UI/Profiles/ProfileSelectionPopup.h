@@ -44,7 +44,7 @@ public:
 	void CompleteSelection(); // Accessible from MainMenuHUD
 	void RefreshAvailableProfiles();
 	
-	// Stop 'back' button from closing popup while in transient state (options open / mandatory popup) 
+	// Stop 'back' button from closing popup while in transient state (options open)
 	virtual bool HandleBack_Implementation(APlayerController* Instigator) override;
 	virtual void OnBackPopped_Implementation(APlayerController* Instigator) override;
 	

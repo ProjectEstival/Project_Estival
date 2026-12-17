@@ -4,7 +4,7 @@
 #include "AbilityTask.h"
 #include "HoldTask.generated.h"
 
-/** What happens on release when the button was held at least HoldTime. */
+/** What happens when the button is held at least HoldTime: on reaching it, and on release. */
 USTRUCT(BlueprintType)
 struct FHoldTier
 {
@@ -19,6 +19,10 @@ struct FHoldTier
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tier")
 	TArray<TObjectPtr<UAbilityEffect>> Effects;
+
+	/** Run once when the hold reaches this tier, before release (e.g. a "charged" flash). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tier")
+	TArray<TObjectPtr<UAbilityEffect>> ReachedEffects;
 };
 
 /**
@@ -56,7 +60,9 @@ protected:
 
 private:
 	void Release();
+	void ReachTier(int32 TierIndex);
 	const FHoldTier* FindTier(float HeldTime) const;
+	FAbilityContext MakeEffectContext() const;
 
 	FTimerHandle ReleaseTimer;
 };

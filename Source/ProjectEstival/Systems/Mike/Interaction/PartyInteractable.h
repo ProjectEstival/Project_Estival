@@ -9,7 +9,10 @@
 
 class USphereComponent;
 
-/** Interactable that only works when every player's pawn is within Range of it. */
+/** Interactable that only works when every player's pawn is within the range of it. 
+ * IMPORTANT: When creating a subclass either don't override the IInteractable methods or add a call to base.
+ * The method that should be overriden is OnInteract.
+ */
 UCLASS(Blueprintable)
 class PROJECTESTIVAL_API APartyInteractable : public AActor, public IInteractable
 {
@@ -20,11 +23,11 @@ public:
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 
-	// IInteractable
+	// IInteractable Methods
 	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
 	virtual bool TryInteract_Implementation(AActor* Interactor) override;
 
-	/** True when every player pawn is within Range. */
+	/** True when every player pawn is within range. */
 	UFUNCTION(BlueprintPure, Category = "Party Interactable")
 	bool AreAllPlayersInRange() const;
 
@@ -41,7 +44,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Components)
 	TObjectPtr<USphereComponent> InteractionSphere;
 
-	/** Shows the scan zone in the editor. Sized to Range, no collision. */
+	/** Shows the scan zone in the editor. No collision. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Components)
 	TObjectPtr<USphereComponent> RangeSphere;
 };

@@ -13,7 +13,7 @@ APartyInteractable::APartyInteractable()
 	InteractionSphere = CreateDefaultSubobject<USphereComponent>(TEXT("InteractionSphere"));
 	RootComponent = InteractionSphere;
 	
-	InteractionSphere->SetSphereRadius(50.f);
+	InteractionSphere->SetSphereRadius(100.f);
 	InteractionSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	InteractionSphere->SetCollisionObjectType(ECC_WorldDynamic);
 	InteractionSphere->SetCollisionResponseToAllChannels(ECR_Ignore);

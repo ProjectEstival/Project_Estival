@@ -340,6 +340,21 @@ void ADungeonGameMode::ContinueRun()
 	RequestFloor();
 }
 
+bool ADungeonGameMode::GoToFloor(const int32 Floor)
+{
+	if (Phase == EDungeonPhase::LoadingFloor || Phase == EDungeonPhase::RunOver || !Floors.IsValidIndex(Floor - 1)) return false;
+
+	if (CurrentBoss)
+	{
+		CurrentBoss->OnDeath.RemoveDynamic(this, &ADungeonGameMode::OnBossDied);
+		CurrentBoss = nullptr;
+	}
+
+	FloorIndex = Floor - 1;
+	RequestFloor();
+	return true;
+}
+
 void ADungeonGameMode::StartBossEncounter()
 {
 	if (Phase != EDungeonPhase::Playing || bossStarted) return;

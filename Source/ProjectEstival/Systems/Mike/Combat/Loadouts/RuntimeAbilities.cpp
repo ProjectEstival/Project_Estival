@@ -85,6 +85,9 @@ void UAbilityActivation::PlayMontage(const float PlayRate)
 	if (!Ability->Montage || !AnimInstance) return;
 	if (AnimInstance->Montage_Play(Ability->Montage, PlayRate) <= 0.f) return;
 
+	// the blend-out starts at the same point in the animation at any attack speed
+	if (FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(Ability->Montage)) Instance->DefaultBlendTimeMultiplier = 1.f / PlayRate;
+
 	bMontagePlaying = true;
 
 	FOnMontageBlendingOutStarted BlendingOut = FOnMontageBlendingOutStarted::CreateUObject(this, &UAbilityActivation::HandleMontageBlendingOut);

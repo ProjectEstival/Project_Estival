@@ -14,6 +14,7 @@
 #include "TimerManager.h"
 #include "LevelManager.h"
 #include "EngineUtils.h"
+#include "Systems/Dimitris/LevelLoadingSubsystem.h"
 
 class UAudioManager;
 
@@ -339,6 +340,21 @@ void ADungeonGameMode::ContinueRun()
 	RequestFloor();
 }
 
+bool ADungeonGameMode::GoToFloor(const int32 Floor)
+{
+	if (Phase == EDungeonPhase::LoadingFloor || Phase == EDungeonPhase::RunOver || !Floors.IsValidIndex(Floor - 1)) return false;
+
+	if (CurrentBoss)
+	{
+		CurrentBoss->OnDeath.RemoveDynamic(this, &ADungeonGameMode::OnBossDied);
+		CurrentBoss = nullptr;
+	}
+
+	FloorIndex = Floor - 1;
+	RequestFloor();
+	return true;
+}
+
 void ADungeonGameMode::StartBossEncounter()
 {
 	if (Phase != EDungeonPhase::Playing || bossStarted) return;
@@ -384,7 +400,8 @@ void ADungeonGameMode::EndRun(const ERunResult Result)
 	}
 	
 	FTimerHandle ReturnTimer;
-	GetWorldTimerManager().SetTimer(ReturnTimer, this, &ADungeonGameMode::ReturnToHub, ReturnToHubDelay);
+	if (Result == ERunResult::Won) GetWorldTimerManager().SetTimer(ReturnTimer, this, &ADungeonGameMode::PlayCredits, ReturnToHubDelay);
+	else GetWorldTimerManager().SetTimer(ReturnTimer, this, &ADungeonGameMode::ReturnToHub, ReturnToHubDelay);
 }
 
 void ADungeonGameMode::ReturnToHub() const
@@ -394,8 +411,14 @@ void ADungeonGameMode::ReturnToHub() const
 		UE_LOG(LogTemp, Warning, TEXT("DungeonGameMode: no HubMap set, staying here."));
 		return;
 	}
-	
-	UGameplayStatics::OpenLevelBySoftObjectPtr(this, HubMap);
+
+	ULevelLoadingSubsystem* LevelLoad = GetGameInstance()->GetSubsystem<ULevelLoadingSubsystem>();
+	LevelLoad->LoadLevelByReference(HubMap);
+}
+
+void ADungeonGameMode::PlayCredits() const
+{
+	if (UEstivalGameInstance* GameInstance = GetGameInstance<UEstivalGameInstance>()) GameInstance->OpenCredits(HubMap);
 }
 
 TArray<APlayerBase*> ADungeonGameMode::GetParty() const

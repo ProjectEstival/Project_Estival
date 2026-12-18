@@ -22,6 +22,12 @@ public:
 
 	TSubclassOf<UUserWidget> GetLoadingScreenClass() const { return LoadingScreenClass; }
 
+	/** Loads the credits. When they finish, they load ReturnMap. */
+	UFUNCTION(BlueprintCallable, Category = "Credits")
+	void OpenCredits(TSoftObjectPtr<UWorld> ReturnMap);
+
+	TSoftObjectPtr<UWorld> GetCreditsReturnMap() const { return CreditsReturnMap; }
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input Prompts")
 	TObjectPtr<UInputPromptData> InputPromptData;
 	
@@ -35,4 +41,10 @@ protected:
 	// Shown on every level change and floor build.
 	UPROPERTY(EditDefaultsOnly, Category = "Loading")
 	TSubclassOf<UUserWidget> LoadingScreenClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Credits")
+	TSoftObjectPtr<UWorld> CreditsMap;
+
+private:
+	TSoftObjectPtr<UWorld> CreditsReturnMap;
 };

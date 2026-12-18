@@ -59,6 +59,8 @@ private:
 	bool HandleKeyDown(const FKeyEvent& Event) const;
 	void AssociateConnectedDevices() const;
 	bool ShouldBlockUnassignedKeyboardInput() const;
+	bool IsHubGameplay() const;
+	bool IsSplashScreen() const;
 	void RestoreLandingPageIfNeeded() const;
 	int32 MaxLocalPlayers = 4;
 	ELocalDeviceJoinPolicy DeviceJoinPolicy = ELocalDeviceJoinPolicy::OnePlayerPerDevice;

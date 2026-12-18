@@ -44,7 +44,11 @@ public:
 
 	UFUNCTION(BlueprintCallable, Exec, Category = "Run")
 	void ContinueRun();
-	
+
+	/** Leaves the current floor for this one, counting from 1. */
+	UFUNCTION(BlueprintCallable, Category = "Run")
+	bool GoToFloor(int32 Floor);
+
 	UFUNCTION(BlueprintCallable, Category = "Run")
 	void StartBossEncounter();
 
@@ -67,6 +71,9 @@ public:
 	/** The modifiers picked for the current floor. */
 	UFUNCTION(BlueprintPure, Category = "Run")
 	TArray<FFloorModifier> GetFloorModifiers() const { return ActiveModifiers; }
+
+	UFUNCTION(BlueprintPure, Category = "Run")
+	AEstivalBaseCharacter* GetBoss() const { return CurrentBoss; }
 
 	virtual UClass* GetDefaultPawnClassForController_Implementation(AController* InController) override;
 

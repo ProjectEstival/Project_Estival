@@ -80,7 +80,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Run", meta = (ClampMin = "0", ClampMax = "1"))
 	float PartyReviveHealthPercentage = 1.f;
 
-	/** Opened when the run ends. */
+	/** Opened when the run ends. A win shows the credits first. */
 	UPROPERTY(EditDefaultsOnly, Category = "Run")
 	TSoftObjectPtr<UWorld> HubMap;
 
@@ -134,6 +134,7 @@ private:
 	void AwardFragments(int32 Amount) const;
 	void EndRun(ERunResult Result);
 	void ReturnToHub() const;
+	void PlayCredits() const;
 	TArray<TSubclassOf<APlayerBase>> GetHeroes() const;
 	TSubclassOf<APlayerBase> ChooseBotHero() const;
 	FTransform GetPlayerStartTransform();

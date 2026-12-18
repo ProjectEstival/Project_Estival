@@ -51,6 +51,8 @@ void AEnemyBaseCharacter::Dead()
 
 void AEnemyBaseCharacter::OnAcquired_Implementation()
 {
+	SetActorTickEnabled(false);
+	
 	this->OnDeath.AddUniqueDynamic(this, &AEnemyBaseCharacter::DeathAnim);
 	
 	if (USkeletalMeshComponent* MeshComp = GetMesh())

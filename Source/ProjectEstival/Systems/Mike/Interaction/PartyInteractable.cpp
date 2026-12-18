@@ -4,6 +4,7 @@
 #include "Components/SphereComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
+#include "Systems/Core/Characters/CharacterBase.h"
 #include "Engine/World.h"
 
 APartyInteractable::APartyInteractable()
@@ -58,6 +59,9 @@ bool APartyInteractable::AreAllPlayersInRange() const
 		const APlayerController* Controller = It->Get();
 		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
 		if (!Pawn) continue;
+		
+		const AEstivalBaseCharacter* Character = Cast<AEstivalBaseCharacter>(Pawn);
+		if (Character && !Character->IsAlive()) continue;
 
 		if (FVector::DistSquared(Center, Pawn->GetActorLocation()) > FMath::Square(Range)) return false;
 		++PlayerCount;

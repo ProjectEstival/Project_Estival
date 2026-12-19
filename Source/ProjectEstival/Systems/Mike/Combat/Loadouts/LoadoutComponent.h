@@ -34,7 +34,7 @@ public:
 
 	/** An input press made this long before the running ability is finished starts the pressed ability when it completes. 0 = off. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Loadout|Input", meta = (ClampMin = "0", Units = "s"))
-	float EarlyPressWindow = 0.2f;
+	float EarlyPressWindow = 0.4f;
  
 	UPROPERTY(BlueprintAssignable, Category = "Loadout|Events")
 	FOnLoadoutChanged OnLoadoutChanged;

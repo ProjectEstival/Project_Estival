@@ -262,7 +262,11 @@ void ULoadoutComponent::HandleActivationEnded(UAbilityActivation* Activation, co
 	if (bInterrupted) OnAbilityInterrupted.Broadcast(Slot, Ability);
 	OnAbilityEnded.Broadcast(Slot, Ability);
 
-	if (!bInterrupted && Ability->bRepeatWhileHeld) RepeatIfHeld(Slot);
+	for (const FGameplayTag HeldSlot : HeldSlots)
+	{
+		const UAbilityDefinition* HeldAbility = GetAbility(HeldSlot);
+		if (HeldAbility && HeldAbility->bRepeatWhileHeld) RepeatIfHeld(HeldSlot);
+	}
 }
 
 bool ULoadoutComponent::InputPressed(const FGameplayTag Slot)

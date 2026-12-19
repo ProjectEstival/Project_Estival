@@ -10,13 +10,16 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/PlayerController.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/CanvasPanel.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Components/Border.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
-#include "Components/HorizontalBox.h"
+#include "Components/SizeBox.h"
 #include "Components/Image.h"
+#include "CommonActionWidget.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 
@@ -52,6 +55,47 @@ void UPlayerCard::InitializeCard(APlayerBase* InPlayer, const int32 InPartyIndex
 	{
 		const UPlayerProfileSubsystem* Profiles = GameInstance->GetSubsystem<UPlayerProfileSubsystem>();
 		if (const UPlayerProfileSaveGame* Profile = Profiles ? Profiles->GetProfile(LocalPlayer) : nullptr; Profile && !Profile->Profile.ProfileName.IsEmpty()) ProfileName = FText::FromString(Profile->Profile.ProfileName);
+		
+		if (Ability0_Prompt)
+		{
+			Ability0_Prompt->GetParent()->SetVisibility(ESlateVisibility::Visible);
+			if (Ability0_Slot)
+			{
+				if (UHorizontalBoxSlot* SizeBoxSlot = Cast<UHorizontalBoxSlot>(Ability0_Slot->Slot)) SizeBoxSlot->SetPadding(FMargin(0.0f, 0.0f, 2.5f, 20.0f));
+			}
+		}
+		if (Ability1_Prompt)
+		{
+			Ability1_Prompt->GetParent()->SetVisibility(ESlateVisibility::Visible);
+			if (Ability1_Slot)
+			{
+				if (UHorizontalBoxSlot* SizeBoxSlot = Cast<UHorizontalBoxSlot>(Ability1_Slot->Slot)) SizeBoxSlot->SetPadding(FMargin(0.0f, 0.0f, 2.5f, 20.0f));
+			}
+		}
+		if (Ability2_Prompt)
+		{
+			Ability2_Prompt->GetParent()->SetVisibility(ESlateVisibility::Visible);
+			if (Ability2_Slot)
+			{
+				if (UHorizontalBoxSlot* SizeBoxSlot = Cast<UHorizontalBoxSlot>(Ability2_Slot->Slot)) SizeBoxSlot->SetPadding(FMargin(0.0f, 0.0f, 2.5f, 20.0f));
+			}
+		}
+		if (Ability3_Prompt)
+		{
+			Ability3_Prompt->GetParent()->SetVisibility(ESlateVisibility::Visible);
+			if (Ability3_Slot)
+			{
+				if (UHorizontalBoxSlot* SizeBoxSlot = Cast<UHorizontalBoxSlot>(Ability3_Slot->Slot)) SizeBoxSlot->SetPadding(FMargin(0.0f, 0.0f, 2.5f, 20.0f));
+			}
+		}
+		if (Elixir_Prompt)
+		{
+			Elixir_Prompt->GetParent()->SetVisibility(ESlateVisibility::Visible);
+			if (Elixir_Slot)
+			{
+				if (UHorizontalBoxSlot* SizeBoxSlot = Cast<UHorizontalBoxSlot>(Elixir_Slot->Slot)) SizeBoxSlot->SetPadding(FMargin(0.0f, 0.0f, 2.5f, 20.0f));
+			}
+		}
 	}
 	
 	if (ProfileText) ProfileText->SetText(ProfileName);

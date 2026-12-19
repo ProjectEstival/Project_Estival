@@ -40,6 +40,10 @@ public:
 	/** Can start while another ability is active, interrupting it (e.g. dash). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Timing")
 	bool bCanInterrupt = false;
+	
+	/** Any other ability can start while this one is active, cancelling it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Timing")
+	bool bIsFiller = false;
 
 	/** Stat modifiers applied while the ability is active (e.g. slower movement while attacking). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Timing", meta = (Categories = "Stats."))

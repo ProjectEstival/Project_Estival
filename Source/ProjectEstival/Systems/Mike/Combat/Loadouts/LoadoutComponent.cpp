@@ -193,7 +193,8 @@ FString ULoadoutComponent::GetBlockReason(const FGameplayTag Slot)
 
 	if (!Ability || !GetWorld()) return TEXT("no ability in this slot");
 	if (IsOnCooldown(Slot)) return TEXT("on cooldown");
-	if (Active && !Ability->bCanInterrupt) return TEXT("another ability is active");
+	const UAbilityDefinition* Running = GetActiveAbility();
+	if (Running && !Ability->bCanInterrupt && !Running->bIsFiller) return TEXT("another ability is active");
 
 	const FAbilityContext Context = MakeContext(Slot, Ability);
 

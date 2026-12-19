@@ -40,5 +40,9 @@ public:
 	/** Feedback hook: a hold on this target was cancelled before completing. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable)
 	void OnHoldCancelled(AActor* Interactor);
+
+	/** Word shown on the interact prompt. Empty uses the prompt's default. */
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable)
+	FText GetInteractText() const;
 #pragma endregion
 };

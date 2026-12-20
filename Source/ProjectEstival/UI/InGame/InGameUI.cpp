@@ -2,20 +2,14 @@
 
 #include "Systems/Core/Profiles/PartySubsystem.h"
 #include "Systems/Core/GameModes/DungeonGameMode.h"
+#include "Systems/Core/GameModes/HUBGameMode.h"
 #include "Systems/Core/Characters/PlayerBase.h"
 #include "GameFramework/PlayerController.h"
-#include "Components/HorizontalBoxSlot.h"
-#include "Components/VerticalBoxSlot.h"
-#include "Components/OverlaySlot.h"
-#include "Components/PanelWidget.h"
-#include "Components/PanelSlot.h"
-#include "Components/GridSlot.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/CanvasPanel.h"
 #include "UI/InGame/PlayerCard.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
-
 
 void UInGameUI::NativeOnInitialized()
 {
@@ -43,10 +37,13 @@ void UInGameUI::InitializePlayerCards()
 {
 	if (!PlayerCardsPanel || !PlayerCardClass) return;
 	
-	const ADungeonGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ADungeonGameMode>() : nullptr;
-	if (!GameMode) return;
-	
-	const TArray<APlayerBase*> Party = GameMode->GetParty();
+	TArray<APlayerBase*> Party;
+	if (const UWorld* World = GetWorld())
+	{
+		if (const ADungeonGameMode* DungeonGameMode = World->GetAuthGameMode<ADungeonGameMode>()) Party = DungeonGameMode->GetParty();
+		else if (const AHUBGameMode* HubGameMode = World->GetAuthGameMode<AHUBGameMode>()) Party = HubGameMode->GetParty();
+	}
+	if (Party.IsEmpty()) return;
 	const UPartySubsystem* Directory = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPartySubsystem>() : nullptr;
 	TSet<int32> UsedColorSlots;
 	if (Directory && GetGameInstance())
@@ -64,21 +61,23 @@ void UInGameUI::InitializePlayerCards()
 	constexpr int32 RequiredCardCount = 4;
 	for (int32 PartyIndex = 0; PartyIndex < RequiredCardCount; ++PartyIndex)
 	{
-		UPlayerCard* Card = CreateWidget<UPlayerCard>(GetOwningPlayer(), PlayerCardClass);
-		if (!Card) continue;
-		
 		APlayerBase* PartyMember = Party.IsValidIndex(PartyIndex) ? Party[PartyIndex] : nullptr;
 		int32 ColorSlot = INDEX_NONE;
 		FLinearColor PlayerColor = FLinearColor::White;
+		APlayerController* PlayerController = nullptr;
 		if (Directory && PartyMember)
 		{
-			const APlayerController* PlayerController = Cast<APlayerController>(PartyMember->GetController());
+			PlayerController = Cast<APlayerController>(PartyMember->GetController());
 			if (const ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr) ColorSlot = Directory->GetPlayerColorSlot(LocalPlayer);
 			if (ColorSlot == INDEX_NONE) ColorSlot = Directory->GetNextAvailableColorSlot(UsedColorSlots);
 			UsedColorSlots.Add(ColorSlot);
 			PlayerColor = Directory->GetPlayerColorForSlot(ColorSlot);
 			PartyMember->SetPlayerColor(PlayerColor);
 		}
+		
+		UPlayerCard* Card = CreateWidget<UPlayerCard>(PlayerController ? PlayerController : GetOwningPlayer(), PlayerCardClass);
+		if (!Card) continue;
+		UE_LOG(LogTemp, Warning, TEXT("OwningPlayer: %p"), Card->GetOwningPlayer());
 		
 		Card->InitializeCard(PartyMember, PartyIndex, PlayerColor);
 		if (PartyIndex % 2 != 0) Card->SetMirrored(true);

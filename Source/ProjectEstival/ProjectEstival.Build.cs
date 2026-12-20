@@ -23,7 +23,8 @@ public class ProjectEstival : ModuleRules
 			"Engine",
 			"HTTP",
 			"Json",
-			
+			"CommonUI",
+			"CommonInput",
 
 			//Other
 			"InputCore",

@@ -180,6 +180,7 @@ bool ULoadoutComponent::TryActivate(const FGameplayTag Slot)
 	const bool bFromFollowUp = SlotData->FollowUp != nullptr;
 	if (bFromFollowUp) GetWorld()->GetTimerManager().ClearTimer(SlotData->FollowUpTimer);
 
+	EarlyPressRememberedSlot = FGameplayTag::EmptyTag;
 	Active = NewObject<UAbilityActivation>(this);
 	OnAbilityActivated.Broadcast(Slot, Ability);
 	Active->Start(this, Slot, Ability, bFromFollowUp);
@@ -192,7 +193,8 @@ FString ULoadoutComponent::GetBlockReason(const FGameplayTag Slot)
 
 	if (!Ability || !GetWorld()) return TEXT("no ability in this slot");
 	if (IsOnCooldown(Slot)) return TEXT("on cooldown");
-	if (Active && !Ability->bCanInterrupt) return TEXT("another ability is active");
+	const UAbilityDefinition* Running = GetActiveAbility();
+	if (Running && !Ability->bCanInterrupt && !Running->bIsFiller) return TEXT("another ability is active");
 
 	const FAbilityContext Context = MakeContext(Slot, Ability);
 
@@ -207,6 +209,7 @@ FString ULoadoutComponent::GetBlockReason(const FGameplayTag Slot)
 bool ULoadoutComponent::Interrupt()
 {
 	HeldSlots.Reset();
+	EarlyPressRememberedSlot = FGameplayTag::EmptyTag;
 	if (!Active) return false;
 
 	Active->Cancel();
@@ -261,8 +264,14 @@ void ULoadoutComponent::HandleActivationEnded(UAbilityActivation* Activation, co
 
 	if (bInterrupted) OnAbilityInterrupted.Broadcast(Slot, Ability);
 	OnAbilityEnded.Broadcast(Slot, Ability);
+	
+	if (EarlyPressRememberedSlot.IsValid() && GetWorld()->GetTimeSeconds() - EarlyPressTime < EarlyPressWindow)
+	{
+		GetWorld()->GetTimerManager().SetTimerForNextTick(this, &ULoadoutComponent::PlayRememberedSlot);
+		return;
+	}
 
-	if (!bInterrupted && Ability->bRepeatWhileHeld) RepeatIfHeld(Slot);
+	RepeatHeldSlots();
 }
 
 bool ULoadoutComponent::InputPressed(const FGameplayTag Slot)
@@ -276,11 +285,15 @@ bool ULoadoutComponent::InputPressed(const FGameplayTag Slot)
 		{
 			Task.HandleInput(true);
 		});
-		
+
+		RememberSlotPressed(Slot);
 		return true;
 	}
 
-	return TryActivate(Slot);
+	if (TryActivate(Slot)) return true;
+
+	RememberSlotPressed(Slot);
+	return false;
 }
 
 void ULoadoutComponent::InputReleased(const FGameplayTag Slot)
@@ -322,6 +335,32 @@ void ULoadoutComponent::RepeatIfHeld(const FGameplayTag Slot)
 	const float Delay = GetCooldownRemaining(Slot);
 	if (Delay > 0.f) World->GetTimerManager().SetTimer(Handle, Repeat, Delay, false);
 	else World->GetTimerManager().SetTimerForNextTick(Repeat);
+}
+
+void ULoadoutComponent::RepeatHeldSlots()
+{
+	for (const FGameplayTag HeldSlot : HeldSlots)
+	{
+		const UAbilityDefinition* HeldAbility = GetAbility(HeldSlot);
+		if (HeldAbility && HeldAbility->bRepeatWhileHeld) RepeatIfHeld(HeldSlot);
+	}
+}
+
+void ULoadoutComponent::RememberSlotPressed(const FGameplayTag Slot)
+{
+	if (!IsBusy()) return;
+
+	EarlyPressRememberedSlot = Slot;
+	EarlyPressTime = GetWorld()->GetTimeSeconds();
+}
+
+void ULoadoutComponent::PlayRememberedSlot() 
+{
+	const FGameplayTag Slot = EarlyPressRememberedSlot;
+	EarlyPressRememberedSlot = FGameplayTag::EmptyTag;
+	
+	// A remembered early press tries to execute first, held buttons execute only if it fails.
+	if (!Slot.IsValid() || IsBusy() || !TryActivate(Slot)) RepeatHeldSlots();
 }
 
 void ULoadoutComponent::AddTask(UAbilityTask* Task)

@@ -10,6 +10,7 @@
 
 class UStateTree;
 class UAnimMontage;
+class ULootDropComponent;
 
 UCLASS()
 class PROJECTESTIVAL_API AEnemyBaseCharacter : public AEstivalBaseCharacter, public IPoolable
@@ -31,6 +32,10 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "AI Resources")
 	FGameplayTag HealthTag;
+	
+	// christina
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Loot")
+	TObjectPtr<ULootDropComponent> LootDrop;
 	
 	virtual void BeginPlay() override;
 	

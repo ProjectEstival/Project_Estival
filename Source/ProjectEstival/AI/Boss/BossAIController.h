@@ -102,6 +102,9 @@ protected:
 private:
 	void PickNextAbility();
 	
+	// to put the current phase's stat changes on the Leviathan
+	void ApplyPhaseModifiers();
+	
 	// can this slot be used before the boss gives up on it?
 	bool IsReadyInTime(FGameplayTag Slot) const;
 

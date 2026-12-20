@@ -6,6 +6,7 @@
 #include "AI/Boss/BossRotation.h"
 #include "Systems/Core/Audio/AudioManager.h"
 #include "Systems/Core/Characters/CharacterBase.h"
+#include "Systems/Mike/Stats/StatisticsComponent.h"    
 #include "Systems/Mike/Combat/Loadouts/LoadoutComponent.h"
 
 DEFINE_LOG_CATEGORY(LogBossAI);
@@ -61,6 +62,7 @@ void ABossAIController::StartFight()
 	}
 	
 	bFightStarted = true;
+	ApplyPhaseModifiers();  
 	StateTreeAI->StartLogic();
 	OnFightStarted.Broadcast();
 	
@@ -78,6 +80,7 @@ void ABossAIController::SetPhase(const int32 NewPhase)
 	
 	const int32 OldPhase = Phase;
 	Phase = NewPhase;
+	ApplyPhaseModifiers(); 
 	OnPhaseChanged.Broadcast(NewPhase, OldPhase);
 	
 	UE_LOG(LogBossAI, Log, TEXT("%s: phase %d -> %d"), *GetNameSafe(GetPawn()), OldPhase, NewPhase);
@@ -233,5 +236,24 @@ void ABossAIController::HandleAbilityCommitted(const FGameplayTag Slot, UAbility
 	{
 		++BasicsSinceAbility;
 	}
+}
+
+void ABossAIController::ApplyPhaseModifiers()
+{
+	const AEstivalBaseCharacter* Boss = Cast<AEstivalBaseCharacter>(GetPawn());
+	UStatisticsComponent* Stats = Boss ? Boss->GetStatistics() : nullptr;
+	if (!Stats || !Rotation || Rotation->Phases.IsEmpty())
+	{
+		return;
+	}
+
+	// the old phase's changes go firsτ so phases never stack
+	Stats->RemoveAllFromSource(this);
+
+	// missing phases reuse the last one like PickNextAbility
+	const FBossRotationPhase& Now = Rotation->Phases[FMath::Clamp(Phase, 0, Rotation->Phases.Num() - 1)];
+	Stats->AddModifierSet(Now.Modifiers, this);
+
+	UE_LOG(LogBossAI, Log, TEXT("%s: phase %d stat changes: %d"), *GetNameSafe(Boss), Phase, Now.Modifiers.Num());
 }
 

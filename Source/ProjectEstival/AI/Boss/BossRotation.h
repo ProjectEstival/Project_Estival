@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "Systems/Mike/Stats/StatTypes.h" 
 #include "GameplayTagContainer.h"
 #include "BossRotation.generated.h"
 
@@ -28,6 +29,10 @@ struct FBossRotationPhase
 	// Bigger weight means ability picked more often
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rotation", meta=(Categories="Ability."))
 	TMap<FGameplayTag, float> Weights;
+	
+	// for Leviathan
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rotation", meta=(Categories="Stats."))
+	TMap<FGameplayTag, FStatModifier> Modifiers;
 };
 
 // how far the target must be for an ability

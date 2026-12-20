@@ -11,7 +11,7 @@ class PROJECTESTIVAL_API UPlayerSettingsSaveGame : public USaveGame
 
 public:
 
-    // hopefully this will get bigger next week
+    // Volume Values
 
     UPROPERTY()
     float MasterVolume = 1.0f;
@@ -30,4 +30,23 @@ public:
 
     UPROPERTY()
     float DialogueVolume = 1.0f;
+
+
+
+    UPROPERTY()
+    FString AudioOutputDeviceName;
+
+
+
+    UPROPERTY()
+    bool bMuteWhenUnfocused = false;
+
+    UPROPERTY()
+    bool bMonoAudio = false;
+
+
+    // Graphics Values
+
+    UPROPERTY()
+    float Brightness = 0.5f;
 };

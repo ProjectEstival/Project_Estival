@@ -78,6 +78,24 @@ public:
     UFUNCTION(BlueprintPure, Category = "Settings|Audio")
     float GetVolume(EAudioVolumeCategory Category) const;
 
+    UFUNCTION(BlueprintCallable, Category = "Settings|Audio")
+    void SetAudioOutputDeviceName(const FString& NewDeviceName);
+
+    UFUNCTION(BlueprintPure, Category = "Settings|Audio")
+    FString GetAudioOutputDeviceName() const { return AudioOutputDeviceName; }
+
+    UFUNCTION(BlueprintCallable, Category = "Settings|Audio")
+    void SetMuteWhenUnfocused(bool bEnabled);
+
+    UFUNCTION(BlueprintPure, Category = "Settings|Audio")
+    bool GetMuteWhenUnfocused() const { return bMuteWhenUnfocused; }
+
+    UFUNCTION(BlueprintCallable, Category = "Settings|Audio")
+    void SetMonoAudio(bool bEnabled);
+
+    UFUNCTION(BlueprintPure, Category = "Settings|Audio")
+    bool GetMonoAudio() const { return bMonoAudio; }
+
 
     // general settings (wip boi)
     UFUNCTION(BlueprintCallable, Category = "Settings|General")
@@ -115,13 +133,40 @@ public:
         EQualityLevelSetting Level
     );
 
-    
+    // graphics - display
+    // The ORDER of the dropdown options must match the lists in SettingsManager.cpp.
+    UFUNCTION(BlueprintCallable, Category = "Settings|Graphics")
+    void SetScreenMode(int32 OptionIndex);
+
+    UFUNCTION(BlueprintPure, Category = "Settings|Graphics")
+    int32 GetScreenModeIndex() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Settings|Graphics")
+    void SetResolution(int32 OptionIndex);
+
+    UFUNCTION(BlueprintPure, Category = "Settings|Graphics")
+    int32 GetResolutionIndex() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Settings|Graphics")
+    void SetFrameRate(int32 OptionIndex);
+
+    UFUNCTION(BlueprintPure, Category = "Settings|Graphics")
+    int32 GetFrameRateIndex() const;
+
+    // Value is 0..1 (0.5 = normal brightness)
+    UFUNCTION(BlueprintCallable, Category = "Settings|Graphics")
+    void SetBrightness(float Value);
+
+    UFUNCTION(BlueprintPure, Category = "Settings|Graphics")
+    float GetBrightness() const { return Brightness; }
+
+
 
     // controls (wip)
     UFUNCTION(BlueprintCallable, Category = "Settings|Controls")
     void SetMouseSettings(float Sensitivity, float ZoomMultiplier);
 
-   
+
     // save - load
     UFUNCTION(BlueprintCallable, Category = "Settings|Persistence")
     void SaveSettings();
@@ -131,7 +176,7 @@ public:
 
 private:
 
-    
+
     // audio values
     UPROPERTY()
     float MasterVolume = 1.0f;
@@ -151,7 +196,23 @@ private:
     UPROPERTY()
     float DialogueVolume = 1.0f;
 
-    
+    // Empty = System Default
+    UPROPERTY()
+    FString AudioOutputDeviceName;
+
+    UPROPERTY()
+    bool bMuteWhenUnfocused = false;
+
+    UPROPERTY()
+    bool bMonoAudio = false;
+
+    // Runtime only, not saved
+    bool bMutedForFocus = false;
+    FDelegateHandle ActivationHandle;
+    void OnApplicationActivationChanged(bool bIsActive);
+    void SetFocusMute(bool bMute);
+
+
     // general settings ("still wip :(")
     UPROPERTY()
     FString Language = TEXT("English");
@@ -162,12 +223,19 @@ private:
     UPROPERTY()
     bool bTutorialHintsEnabled = true;
 
-    
+
     // accessibility (same...)
     UPROPERTY()
     EColorblindMode ColorblindMode = EColorblindMode::Default;
 
-    
+
+    // graphics
+    UPROPERTY()
+    float Brightness = 0.5f;
+
+    void ApplyBrightness();
+
+
     // CTRL (placeholders.... aka wip)
     UPROPERTY()
     float MouseSensitivity = 1.0f;

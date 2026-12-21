@@ -31,6 +31,8 @@ struct FInputPromptSet
 	TObjectPtr<UTexture2D> Submit;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	TObjectPtr<UTexture2D> Back;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	TObjectPtr<UTexture2D> Interact;
 };
 
 UCLASS()

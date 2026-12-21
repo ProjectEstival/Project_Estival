@@ -8,10 +8,8 @@
 #include "Systems/Thanos/PCG_Systems/Pcg Core/Grid.h"
 #include "Systems/Thanos/PCG_Systems/Pcg Core/RoomProcessor.h"
 #include "Systems/Thanos/PCG_Systems/Pcg Core/Solver.h"
+#include "Systems/Maria/EstivalLogWrapper.h"
 #include "Systems/Thanos/PCG_Systems/Pcg Core/Validator.h"
-#include "Systems/Core/GameModes/DungeonGameMode.h"
-#include "Systems/Core/Spawning/RoomSpawnPoint.h"
-#include "Systems/Core/Characters/CharacterBase.h"
 
 AGenerator::AGenerator() {
 	PrimaryActorTick.bCanEverTick = false;
@@ -35,14 +33,15 @@ bool AGenerator::TryGenerate(int32 Floor){
 
 	Profile = GetProfileForFloor(Floor);
 	if (!Profile || !Profile->RoomTable) {
-		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: no Profile or RoomTable for floor %d"), Floor);
+		ELog::PCG.Error("No Profile or RoomTable for floor %d", Floor);
 		return false;
 	}
 
 	//Rows and modules
 	const TArray<FRoomModule> Modules = FRoomProcessor::BuildModules(*Profile->RoomTable);
 	if (Modules.IsEmpty()) {
-		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: RoomTable gave no modules"));
+		ELog::PCG.Error("RoomTable gave no modules");
+
 		return false;
 	}
 
@@ -55,7 +54,7 @@ bool AGenerator::TryGenerate(int32 Floor){
 	FWave Wave;
 	TArray<int32> Reachable;
 	if (!TrySolve(Wave, Grid, Modules, Reachable)) {
-		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: no playable dungeon after %d attempts"), Profile->MaxAttempts);
+		ELog::PCG.Error("No playable dungeon after %d attempts", Profile->MaxAttempts);
 		return false;
 	}
 
@@ -141,26 +140,16 @@ TSubclassOf<AActor> AGenerator::PickVariant(const FRoomModule& Module) {
 	return Module.ActorVariants[Random::PickWeightedIndex(Weights, Random)].ActorClass;
 }
 
-#pragma region IMPLEMENTATIONS
-void AGenerator::BuildFloor_Implementation(int32 Floor) {
-	const bool bGenerated = TryGenerate(Floor);
-	if (!bGenerated) {
-		UE_LOG(LogTemp, Error, TEXT("DungeonGenerator: floor %d failed to generate"), Floor);
-	}
-
-	AEstivalBaseCharacter* Boss = bGenerated ? ARoomSpawnPoint::SpawnAllIn(SpawnedRooms) : nullptr;
+FTransform AGenerator::GetPartyStart() const {
 	FTransform PartyStart = StartRoom ? StartRoom->GetActorTransform() : GetActorTransform();
 	PartyStart.AddToTranslation(FVector(0.0f, 0.0f, PartySpawnHeight));
 
-	if (ADungeonGameMode* GameMode = GetWorld()->GetAuthGameMode<ADungeonGameMode>()) {
-		GameMode->FloorReady(PartyStart, Boss);
-	}
+	return PartyStart;
 }
 
-UFMODEvent* AGenerator::GetFloorMusic_Implementation() const {
+UFMODEvent* AGenerator::FloorMusic() const {
 	return Profile? Profile->Music.Get(): nullptr;
 }
-#pragma endregion IMPLEMENTATIONS
 
 void AGenerator::Clear() {
 	for (AActor* Room : SpawnedRooms) {

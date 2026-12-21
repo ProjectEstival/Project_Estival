@@ -2,7 +2,6 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Systems/Core/GameModes/LevelManager.h"
 #include "Generator.generated.h"
 
 class UProfile;
@@ -13,18 +12,16 @@ struct FRoomModule;
 
 /** Builds a floor with WFC: solve, validate, spawn the rooms, then tell the GameMode the floor is ready. */
 UCLASS()
-class PROJECTESTIVAL_API AGenerator : public AActor, public ILevelManager
+class PROJECTESTIVAL_API AGenerator : public AActor
 {
 	GENERATED_BODY()
 
 public:
 	AGenerator();
-
-#pragma region IMPLEMENTATIONS
-	//Exposing to GM
-	virtual void BuildFloor_Implementation(int32 Floor) override;
-	virtual UFMODEvent* GetFloorMusic_Implementation() const override;
-#pragma endregion IMPLEMENTATIONS
+	
+	FTransform GetPartyStart() const;
+	UFMODEvent* FloorMusic() const;
+	const TArray<TObjectPtr<AActor>>& GetSpawnedRooms() const { return SpawnedRooms; };
 
 	//The dataAsset that holds all the pcg customizable data
 	UPROPERTY(EditAnywhere, Category = "PCG")

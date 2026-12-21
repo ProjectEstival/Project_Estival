@@ -1,5 +1,5 @@
 ﻿#include "ModifyResource.h"
-
+#include "Systems/Core/TagDefinitions.h"
 #include "Systems/Core/Characters/CharacterBase.h"
 #include "Systems/Mike/Stats/StatisticsComponent.h"
 
@@ -21,7 +21,10 @@ bool UModifyResource::TryApplySelf_Implementation(const FAbilityContext& Context
 
 		const float Applied = TargetCharacter->GetResources()->ModifyResource(Change.ModifyResource, Change.Deplete? -Amount : Amount);
 		TotalApplied += FMath::Abs(Applied);
+		
+		if (Change.ModifyResource.MatchesTagExact(TagDefinitions::Stats_Resources_Health)) {
+			TargetCharacter->ReportHit(Context.Instigator, Context.Ability, FMath::Abs(Applied), Applied > 0.f, false);
+		}
 	}
-	
 	return TotalApplied > 0;
 }

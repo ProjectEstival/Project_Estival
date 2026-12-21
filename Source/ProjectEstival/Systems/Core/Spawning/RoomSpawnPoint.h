@@ -18,6 +18,8 @@ public:
 	bool bIsBoss = false;
 
 	static AEstivalBaseCharacter* SpawnAllIn(const TArray<TObjectPtr<AActor>>& Rooms);
+	
+	AEstivalBaseCharacter* SpawnBoss();
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

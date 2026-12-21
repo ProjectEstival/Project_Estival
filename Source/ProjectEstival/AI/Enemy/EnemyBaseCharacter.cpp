@@ -3,10 +3,14 @@
 #include "AI/Enemy/EnemyBaseCharacter.h"
 #include "EnemyAIController.h"
 #include "Systems/Maria/Pooling System/ActorPoolSubsystem.h"
+#include "AI/Enemy/Loot/LootDropComponent.h"
 
 AEnemyBaseCharacter::AEnemyBaseCharacter(const FObjectInitializer& ObjectInitializer)
 {
 	PrimaryActorTick.bStartWithTickEnabled = false;
+	
+	// christina
+	LootDrop = CreateDefaultSubobject<ULootDropComponent>(TEXT("LootDrop"));
 }
 
 void AEnemyBaseCharacter::BeginPlay()

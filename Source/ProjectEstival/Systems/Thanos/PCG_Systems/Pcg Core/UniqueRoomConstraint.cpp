@@ -1,11 +1,12 @@
 ﻿#include "Systems/Thanos/PCG_Systems/Pcg Core/UniqueRoomConstraint.h"
 #include "Systems/Thanos/PCG_Systems/Pcg Subsystems/Wave.h"
+#include "Systems/Maria/EstivalLogWrapper.h"
 #include "Systems/Thanos/PCG_Systems/Pcg Core/Grid.h"
 
 bool UUniqueRoomConstraint::Apply(FWave& Wave, const FGrid& Grid, const TArray<FRoomModule>& Modules, FRandomStream& Random) const {
 	const int32 ChosenCell = ChooseCell(Wave, Grid, Modules, Random);
 	if (ChosenCell == INDEX_NONE) {
-		UE_LOG(LogTemp, Error, TEXT("PCG URC: no cell can hold the %s room. Is there a row of that type"), *UEnum::GetValueAsString(RoomType));
+		ELog::PCG.Error("No cell can hold the %s room. Is there a row of that type?", UEnum::GetValueAsString(RoomType));
 		return false;
 	}
 

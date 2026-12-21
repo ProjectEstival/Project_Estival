@@ -6,12 +6,14 @@
 
 #include "PlayerCard.generated.h"
 
-class UCanvasPanel;
-class UHorizontalBox;
 class UMaterialInstanceDynamic;
+class UCommonActionWidget;
+class UHorizontalBox;
 class UProgressBar;
+class UCanvasPanel;
 class APlayerBase;
 class UTextBlock;
+class USizeBox;
 class UBorder;
 class UImage;
 
@@ -75,18 +77,38 @@ protected:
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> Ability0;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UCommonActionWidget> Ability0_Prompt;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<USizeBox> Ability0_Slot;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> Ability1;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UCommonActionWidget> Ability1_Prompt;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<USizeBox> Ability1_Slot;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> Ability2;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UCommonActionWidget> Ability2_Prompt;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<USizeBox> Ability2_Slot;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> Ability3;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UCommonActionWidget> Ability3_Prompt;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<USizeBox> Ability3_Slot;
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UImage> Elixir;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UCommonActionWidget> Elixir_Prompt;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<USizeBox> Elixir_Slot;
 	
 private:
 	UPROPERTY(Transient)

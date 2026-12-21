@@ -254,3 +254,38 @@ struct FBossRotationTask : public FStateTreeTaskCommonBase
 private:
 	static void Update(FInstanceDataType& InstanceData);
 };
+
+// ------------- Swim Leviathan-------------
+USTRUCT()
+struct FBossSwimInstanceData
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Context")
+	TObjectPtr<APawn> Pawn;
+
+	// who to swim to
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<AActor> TargetActor;
+
+	// how fast it turns. Smaller means wider turns
+	UPROPERTY(EditAnywhere, Category="Parameter", meta=(ClampMin=1, Units="deg/s"))
+	float TurnSpeed = 60.f;
+
+	// the direction it swims right now
+	FRotator Heading = FRotator::ZeroRotator;
+};
+
+// always swims forward and turns a little every frame, so the body follows in a curve smoothly
+// it never arrives: the state's transitions decide when to attack
+USTRUCT(meta=(DisplayName="Boss Swim", Category="Boss"))
+struct FBossSwimTask : public FStateTreeTaskCommonBase
+{
+	GENERATED_BODY()
+
+	using FInstanceDataType = FBossSwimInstanceData;
+	virtual const UStruct* GetInstanceDataType() const override { return FInstanceDataType::StaticStruct(); }
+
+	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const override;
+};

@@ -65,12 +65,14 @@ void AEnemyBaseCharacter::OnAcquired_Implementation()
 		}
 	}
 
-	this->GetResources()->Fill(HealthTag);
+	if (!this->TryRevive(1)) this->GetResources()->Fill(HealthTag);
 	
 	if (AEnemyAIController* EnemyCont = Cast<AEnemyAIController>(GetController()))
 	{
 		EnemyCont->PoolAcquired();
 	}
+	
+	SpawnDefaultController();
 }
 
 void AEnemyBaseCharacter::OnReleased_Implementation()

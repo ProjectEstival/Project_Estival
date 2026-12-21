@@ -58,7 +58,7 @@ protected:
 	FName MinimapTag = TEXT("MiniMap");
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Minimap", meta = (ClampMin = "100.0"))
-	float CameraWidth = 3000.0f;
+	float CameraWidth = 8000.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Minimap")
 	float HeightOffset = 1500.0f;

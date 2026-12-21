@@ -125,6 +125,7 @@ void ABossAIController::PickNextAbility()
 			return;
 		}
 	}
+	
 
 	// after the opening weighted random is random but not the same ability twice in a row
 	TArray<TPair<FGameplayTag, float>> Candidates;
@@ -183,6 +184,13 @@ bool ABossAIController::IsReadyInTime(const FGameplayTag Slot) const
 	// still on cooldown when Patience runs out: the boss would only wait and give up
 	return Body->GetLoadout()->GetCooldownRemaining(Slot) < Rotation->Patience;
 }
+
+float ABossAIController::GetMaxAimAngle(const FGameplayTag Slot) const
+{
+	const FBossAbilityRange* Range = Rotation ? Rotation->Ranges.Find(Slot) : nullptr;
+	return Range ? Range->MaxAngle : 180.f;
+}
+
 
 bool ABossAIController::IsAbilityTurn() const
 {

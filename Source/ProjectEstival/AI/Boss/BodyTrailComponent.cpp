@@ -126,6 +126,12 @@ void UBodyTrailComponent::UpdateBodyPoints()
 	{
 		BodyPoints.Add(BodyPoints.Last() - GetOwner()->GetActorForwardVector() * Step);
 	}
+	
+	// lower each point a bit more than the one before it, so the thin tail also reaches the floor
+	for (int32 i = 1; i < BodyPoints.Num(); ++i)
+	{
+		BodyPoints[i].Z -= TailDrop * GetScale() * i / (BodyPoints.Num() - 1);
+	}
 }
 
 TArray<FVector> UBodyTrailComponent::GetBodyPointsIn(const USceneComponent* Space) const

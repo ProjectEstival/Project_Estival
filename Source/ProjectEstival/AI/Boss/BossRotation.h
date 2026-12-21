@@ -46,6 +46,11 @@ struct FBossAbilityRange
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rotation", meta=(ClampMin=0, Units="cm"))
 	float Max = 100000.f;
+	
+	// how far from straight ahead the boss can aim at
+	// 180 means any angle
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rotation", meta=(ClampMin=0, ClampMax = 180.f, Units="deg"))
+	float MaxAngle = 180.f;
 };
 
 // The order in which a boss uses its abilities

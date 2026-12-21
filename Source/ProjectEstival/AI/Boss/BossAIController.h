@@ -80,6 +80,11 @@ public:
 	// the ability that the rotation wants next. Empty means no rotation
 	UFUNCTION(BlueprintPure, Category="Boss|Rotation")
 	FGameplayTag GetNextAbility() const { return NextAbility; }
+	
+	
+	// how far from straight ahead the boss can aim this ability
+	UFUNCTION()
+	float GetMaxAimAngle(FGameplayTag Slot) const;
 
 	// true when enough basic attacks or enough time  passed since the last rotation ability
 	UFUNCTION(BlueprintPure, Category="Boss|Rotation")

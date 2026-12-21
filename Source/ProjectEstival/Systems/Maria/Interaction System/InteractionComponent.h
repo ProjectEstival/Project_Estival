@@ -39,6 +39,13 @@ public:
 	/** Progress of the current hold from 0 to 1, or 0 when not holding. */
 	UFUNCTION(BlueprintPure)
 	float GetHoldProgress() const;
+
+	/** What a press would use right now: the held target, else the nearest valid one. Null while dead. */
+	UFUNCTION(BlueprintPure)
+	UObject* GetCurrentTarget() const;
+
+	/** The actor a target belongs to: itself, or the owner of a target component. */
+	AActor* GetTargetActor(const UObject* Target) const;
 #pragma endregion
 	
 #pragma region Events
@@ -74,7 +81,6 @@ private:
 	
 #pragma region Private Methods
 	UObject* FindNearestInteractable() const;
-	AActor* GetTargetActor(const UObject* Target) const;
 	bool IsHoldValid() const;
 	void ResetHold();
 #pragma endregion

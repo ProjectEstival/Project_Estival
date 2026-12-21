@@ -13,7 +13,8 @@
 				"UMG",
 				"DeveloperSettings",
 				"CoreUObject",
-				"AIModule"
+				"AIModule",
+				"CommonInput"
 			]
 		},
 		{
@@ -49,6 +50,10 @@
 			"SupportedTargetPlatforms": [
 				"Win64"
 			]
+		},
+		{
+			"Name": "CommonUI",
+			"Enabled": true
 		}
 	],
 	"TargetPlatforms": [

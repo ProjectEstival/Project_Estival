@@ -1,4 +1,5 @@
 ﻿#include "Systems/Thanos/PCG_Systems/Pcg Core/RoomProcessor.h"
+#include  "Systems/Maria/EstivalLogWrapper.h"
 #include "Engine/DataTable.h"
 
 TArray<FRoomModule> FRoomProcessor::BuildModules(const UDataTable& RoomTable) {
@@ -40,7 +41,7 @@ void FRoomProcessor::LogMissingDoorLayouts(const TArray<FRoomModule>& Modules) {
 		});
 
 		if (!bCovered) {
-			UE_LOG(LogTemp, Warning, TEXT("Dungeon: no Normal room has the door layout %s, the solver can never place one"), *Direction::DoorMaskToString(DoorMask));
+			ELog::PCG.Warn("No Normal room has the door layout %s, the solver can never place one", Direction::DoorMaskToString(DoorMask));
 		}
 	}
 }

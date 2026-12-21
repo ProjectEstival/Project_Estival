@@ -24,6 +24,7 @@ public:
 	virtual bool TryInteract_Implementation(AActor* Interactor) override;
 	virtual void OnHoldStarted_Implementation(AActor* Interactor) override {OnStarted.Broadcast();}
 	virtual void OnHoldCancelled_Implementation(AActor* Interactor) override {OnCancelled.Broadcast();}
+	virtual FText GetInteractText_Implementation() const override { return INVTEXT("Revive"); }
 #pragma endregion
 
 #pragma region Target Side

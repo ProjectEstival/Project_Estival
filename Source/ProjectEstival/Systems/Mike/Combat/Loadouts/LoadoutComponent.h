@@ -31,6 +31,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loadout")
 	TObjectPtr<ULoadout> DefaultLoadout;
+
+	/** An input press made this long before the running ability is finished starts the pressed ability when it completes. 0 = off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Loadout|Input", meta = (ClampMin = "0", Units = "s"))
+	float EarlyPressWindow = 0.4f;
  
 	UPROPERTY(BlueprintAssignable, Category = "Loadout|Events")
 	FOnLoadoutChanged OnLoadoutChanged;
@@ -167,6 +171,9 @@ private:
 	void ClearFollowUp(FGameplayTag Slot, bool bBroadcast);
 	void StartFollowUpWindow(FGameplayTag Slot, float Window);
 	void RepeatIfHeld(FGameplayTag Slot);
+	void RepeatHeldSlots();
+	void RememberSlotPressed(FGameplayTag Slot); 
+	void PlayRememberedSlot();
 
 	int32 ResolveLevel(const UAbilityDefinition* Base) const;
 
@@ -206,4 +213,8 @@ private:
 	TMap<FName, int32> UpgradeLevels;
 
 	TSet<FGameplayTag> HeldSlots;
+
+	/** The last press made while busy, and when. */
+	FGameplayTag EarlyPressRememberedSlot = FGameplayTag::EmptyTag;
+	float EarlyPressTime = 0.f;
 };

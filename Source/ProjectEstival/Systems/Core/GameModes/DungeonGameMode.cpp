@@ -221,9 +221,7 @@ void ADungeonGameMode::FloorReady(const FTransform& PartyStart, AEstivalBaseChar
 	
 	if (UAudioManager* AudioManager = GetGameInstance()->GetSubsystem<UAudioManager>())
 	{
-		UFMODEvent* FloorMusic = LevelManager? ILevelManager::Execute_GetFloorMusic(LevelManager) : nullptr;
-		if (!FloorMusic) FloorMusic = ExploreMusicEvent;
-		if (!FloorMusic) AudioManager->PlayMusic(FloorMusic);
+		if (!LevelManager) AudioManager->PlayMusic(ExploreMusicEvent);
 	}
 }
 
@@ -340,6 +338,21 @@ void ADungeonGameMode::ContinueRun()
 	RequestFloor();
 }
 
+bool ADungeonGameMode::GoToFloor(const int32 Floor)
+{
+	if (Phase == EDungeonPhase::LoadingFloor || Phase == EDungeonPhase::RunOver || !Floors.IsValidIndex(Floor - 1)) return false;
+
+	if (CurrentBoss)
+	{
+		CurrentBoss->OnDeath.RemoveDynamic(this, &ADungeonGameMode::OnBossDied);
+		CurrentBoss = nullptr;
+	}
+
+	FloorIndex = Floor - 1;
+	RequestFloor();
+	return true;
+}
+
 void ADungeonGameMode::StartBossEncounter()
 {
 	if (Phase != EDungeonPhase::Playing || bossStarted) return;
@@ -349,7 +362,7 @@ void ADungeonGameMode::StartBossEncounter()
 	
 	if (UAudioManager* AudioManager = GetGameInstance()->GetSubsystem<UAudioManager>())
 	{
-		if (BossMusicEvent)
+		if (!LevelManager && BossMusicEvent)
 		{
 			AudioManager->PlayMusic(BossMusicEvent);
 			AudioManager->SetMusicParameter("FightStart", 1);

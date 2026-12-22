@@ -238,7 +238,8 @@ bool AEstivalBaseCharacter::TryRevive_Implementation(const float HealthPercent)
 	
 	if (LastController.Get())
 	{
-		if (!LastController->GetPawn())
+		//christina: the IsValid asks if there is STILL a controller
+		if (IsValid(LastController))
 		{
 			// Possess turns the control rotation to where this body faces and movement follows the control rotation
 			const FRotator KeepRotation = LastController->GetControlRotation();

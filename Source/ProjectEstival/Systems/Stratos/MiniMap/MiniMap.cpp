@@ -68,7 +68,7 @@ void AMiniMap::Tick(float DeltaTime)
 		{
 			if (APlayerController* PC = World->GetFirstPlayerController())
 			{
-				if (PC->IsLocalController() && PC->WasInputKeyJustPressed(EKeys::M))
+				if (PC->IsLocalController() && PC->WasInputKeyJustPressed(EKeys::Tab))
 				{
 					ToggleMinimap();
 				}

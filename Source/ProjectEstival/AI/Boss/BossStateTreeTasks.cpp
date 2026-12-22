@@ -278,7 +278,24 @@ EStateTreeRunStatus FBossUseAbilityTask::Tick(FStateTreeExecutionContext& Contex
 	{
 		if (InstanceData.bAimAtLocation)
 		{
-			Character->GetAim()->SetAimLocation(InstanceData.AimLocation);
+			// how far the target is from straight ahead
+			const double Forward = Character->GetActorRotation().Yaw;
+			const double ToTarget = (InstanceData.AimLocation - Character->GetActorLocation()).Rotation().Yaw;
+			const double Off = FMath::FindDeltaAngleDegrees(Forward, ToTarget);
+
+			const ABossAIController* Boss = Cast<ABossAIController>(Character->GetController());
+			const double MaxAngle = Boss ? Boss->GetMaxAimAngle(InstanceData.Slot) : 180.0;
+
+			if (FMath::Abs(Off) <= MaxAngle)
+			{
+				Character->GetAim()->SetAimLocation(InstanceData.AimLocation);
+			}
+			else
+			{
+				// too far to the side: aim as far as the body can bend
+				const double Yaw = Forward + FMath::Clamp(Off, -MaxAngle, MaxAngle);
+				Character->GetAim()->SetAimDirection(FRotator(0.0, Yaw, 0.0).Vector());
+			}
 		}
 		else
 		{
@@ -334,9 +351,48 @@ void FBossUseAbilityTask::ExitState(FStateTreeExecutionContext& Context, const F
 	Character->GetAim()->ClearAim();
 }
 
+// ------------- Swim Leviathan-------------
+EStateTreeRunStatus FBossSwimTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
+	if (!InstanceData.Pawn)
+	{
+		return EStateTreeRunStatus::Failed;
+	}
+
+	// start from where the boss already looks
+	InstanceData.Heading = InstanceData.Pawn->GetActorRotation();
+	return EStateTreeRunStatus::Running;
+}
+
+EStateTreeRunStatus FBossSwimTask::Tick(FStateTreeExecutionContext& Context, const float DeltaTime) const
+{
+	FInstanceDataType& InstanceData = Context.GetInstanceData(*this);
+	AEstivalBaseCharacter* Character = Cast<AEstivalBaseCharacter>(InstanceData.Pawn);
+	if (!Character || !InstanceData.TargetActor)
+	{
+		return EStateTreeRunStatus::Failed;
+	}
+
+	// stunned: stay still
+	if (!Character->CanMove())
+	{
+		return EStateTreeRunStatus::Running;
+	}
+
+	// where the player is
+	const FVector ToTarget = (InstanceData.TargetActor->GetActorLocation() - Character->GetActorLocation()).GetSafeNormal2D();
+
+	// turn toward them, but only a few degrees this frame
+	InstanceData.Heading = FMath::RInterpConstantTo(InstanceData.Heading, ToTarget.Rotation(), DeltaTime, InstanceData.TurnSpeed);
+
+	// swim straight ahead
+	Character->AddMovementInput(InstanceData.Heading.Vector());
+	return EStateTreeRunStatus::Running;
+}
+
 
 // ------------- Boss Rotation --------------
-
 EStateTreeRunStatus FBossRotationTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
 {
 	Update(Context.GetInstanceData(*this));

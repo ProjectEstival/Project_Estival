@@ -63,7 +63,16 @@ void AEnemyBaseCharacter::OnAcquired_Implementation()
 		{
 			AnimInstance->OnPlayMontageNotifyBegin.AddUniqueDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
 		}
+		
+		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
+		{
+			AnimInstance->StopAllMontages(0.f);
+
+			AnimInstance->OnPlayMontageNotifyBegin.AddUniqueDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
+		}
 	}
+	
+	SetActorTickEnabled(false);
 
 	if (!this->TryRevive(1)) this->GetResources()->Fill(HealthTag);
 	

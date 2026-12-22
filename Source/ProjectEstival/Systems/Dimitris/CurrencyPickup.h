@@ -22,6 +22,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Currency")
 	void SetCurrency(ECurrencyStorage Storage, int32 NewAmount);
 	virtual void OnAcquired_Implementation() override;
+	// Christina
+	virtual void OnReleased_Implementation() override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -53,5 +55,9 @@ protected:
 
 private:
 	bool bCollected = false;
-	int32 Amount;
+	int32 Amount = 0;
+	
+	
+	// Christina: pays the pouch if OtherActor is a hero driven by player controller
+	void TryCollect(AActor* OtherActor);
 };

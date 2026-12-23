@@ -30,6 +30,12 @@ AEstivalBaseCharacter* ARoomSpawnPoint::FindSpawnedBoss() const {
 	return nullptr;
 }
 
+AEstivalBaseCharacter* ARoomSpawnPoint::SpawnBoss() {
+	ResetSpawnedEnemies();
+	SpawnInRoom();
+	return FindSpawnedBoss();
+}
+
 AEstivalBaseCharacter* ARoomSpawnPoint::SpawnAllIn(const TArray<TObjectPtr<AActor>>& Rooms) {
 	AEstivalBaseCharacter* Boss = nullptr;
 

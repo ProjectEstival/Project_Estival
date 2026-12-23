@@ -25,6 +25,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Body", meta=(ClampMin=1, Units="cm"))
 	float SampleSpacing = 10.f;
 	
+	// how much lower the tail sits than the head, because the tail is thinner
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Body", meta=(ClampMin=0, Units="cm"))
+	float TailDrop = 0.f;
+	
+	
 	UPROPERTY(EditAnywhere, Category="Debug")
 	bool bDrawDebug = false;
 	

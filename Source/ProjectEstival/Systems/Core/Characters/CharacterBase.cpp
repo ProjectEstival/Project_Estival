@@ -35,7 +35,7 @@ AEstivalBaseCharacter::AEstivalBaseCharacter()
 
 float AEstivalBaseCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	if (!IsAlive() || DamageAmount <= 0.f || StatusEffects->HasEffect(TagDefinitions::Status_Invincible)) return 0.0f;
+	if (!IsAlive() || !CanBeDamaged() || DamageAmount <= 0.f || StatusEffects->HasEffect(TagDefinitions::Status_Invincible)) return 0.0f;
 	if (DamageCauser && DamageCauser != this && GetTeamAttitudeTowards(*DamageCauser) == ETeamAttitude::Friendly) return 0.0f;
 	
 	DamageAmount *= 1.f - FMath::Clamp(Statistics->GetFloat(TagDefinitions::Stats_DamageReduction), 0.0f, 100.0f) / 100.0f;
@@ -238,7 +238,8 @@ bool AEstivalBaseCharacter::TryRevive_Implementation(const float HealthPercent)
 	
 	if (LastController.Get())
 	{
-		if (!LastController->GetPawn())
+		//christina: the IsValid asks if there is STILL a controller
+		if (IsValid(LastController))
 		{
 			// Possess turns the control rotation to where this body faces and movement follows the control rotation
 			const FRotator KeepRotation = LastController->GetControlRotation();

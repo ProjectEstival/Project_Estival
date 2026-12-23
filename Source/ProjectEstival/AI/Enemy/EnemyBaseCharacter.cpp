@@ -3,10 +3,14 @@
 #include "AI/Enemy/EnemyBaseCharacter.h"
 #include "EnemyAIController.h"
 #include "Systems/Maria/Pooling System/ActorPoolSubsystem.h"
+#include "AI/Enemy/Loot/LootDropComponent.h"
 
 AEnemyBaseCharacter::AEnemyBaseCharacter(const FObjectInitializer& ObjectInitializer)
 {
 	PrimaryActorTick.bStartWithTickEnabled = false;
+	
+	// christina
+	LootDrop = CreateDefaultSubobject<ULootDropComponent>(TEXT("LootDrop"));
 }
 
 void AEnemyBaseCharacter::BeginPlay()
@@ -59,14 +63,25 @@ void AEnemyBaseCharacter::OnAcquired_Implementation()
 		{
 			AnimInstance->OnPlayMontageNotifyBegin.AddUniqueDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
 		}
-	}
+		
+		if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
+		{
+			AnimInstance->StopAllMontages(0.f);
 
-	this->GetResources()->Fill(HealthTag);
+			AnimInstance->OnPlayMontageNotifyBegin.AddUniqueDynamic(this, &AEnemyBaseCharacter::HandleMontageNotifyBegin);
+		}
+	}
+	
+	SetActorTickEnabled(false);
+
+	if (!this->TryRevive(1)) this->GetResources()->Fill(HealthTag);
 	
 	if (AEnemyAIController* EnemyCont = Cast<AEnemyAIController>(GetController()))
 	{
 		EnemyCont->PoolAcquired();
 	}
+	
+	SpawnDefaultController();
 }
 
 void AEnemyBaseCharacter::OnReleased_Implementation()

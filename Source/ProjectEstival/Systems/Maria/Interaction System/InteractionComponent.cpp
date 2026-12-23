@@ -90,6 +90,15 @@ float UInteractionComponent::GetHoldProgress() const
 	if (HoldDuration <= 0.f) return 0.f;
 	return FMath::Clamp(HoldElapsed / HoldDuration, 0.f, 1.f);
 }
+
+UObject* UInteractionComponent::GetCurrentTarget() const
+{
+	const AEstivalBaseCharacter* Character = Cast<AEstivalBaseCharacter>(GetOwner());
+	if (!Character || !Character->IsAlive()) return nullptr;
+
+	if (UObject* Held = HoldTarget.Get()) return Held;
+	return FindNearestInteractable();
+}
 #pragma endregion
 
 #pragma region Private Methods
@@ -117,6 +126,8 @@ UObject* UInteractionComponent::FindNearestInteractable()const
 		if (!IInteractable::Execute_CanInteract(Candidate, GetOwner())) return;
 		
 		const float DistSq = FVector::DistSquared(Origin, Actor->GetActorLocation());
+		if (IInteractable::Execute_GetHoldDuration(Candidate) > 0.f && DistSq > FMath::Square(InteractRange)) return;
+		
 		if (DistSq < BestDistSq)
 		{
 			BestDistSq = DistSq;

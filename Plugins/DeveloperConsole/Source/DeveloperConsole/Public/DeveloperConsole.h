@@ -2,19 +2,23 @@
 
 #include "CoreMinimal.h"
 #include "DevConsoleLogEvent.h"
-#include "SDeveloperConsole.h"
+#include "../Private/SDeveloperConsole.h"
 #include "Modules/ModuleManager.h"
 
 class FDevConsoleLogSink;
 class SDeveloperConsole;
 
-class FDeveloperConsoleModule : public IModuleInterface
+class DEVELOPERCONSOLE_API FDeveloperConsoleModule : public IModuleInterface
 {
 public:
     
     virtual void StartupModule() override;
     virtual void ShutdownModule() override;
     void ToggleConsole();
+    TArray<FDevConsoleLogEvent> GetRetainedEvents() const
+    {
+        return RetainedEvents;
+    }
     
 private:
     FTSTicker::FDelegateHandle TickHandle;    

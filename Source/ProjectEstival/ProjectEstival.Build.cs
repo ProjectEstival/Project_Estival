@@ -49,7 +49,12 @@ public class ProjectEstival : ModuleRules
 			PrivateDependencyModuleNames.Add("UnrealEd");
 		}
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "FMODStudio" });
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"FMODStudio",
+			"DeveloperConsole",
+			"RHI"
+		});
 
 		PublicIncludePaths.AddRange(new string[] {
 			"ProjectEstival",
